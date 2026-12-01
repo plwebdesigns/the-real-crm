@@ -84,9 +84,9 @@ trait AppliesAnalyticsLocationFilter
             }
 
             return [
-                'description' => $range.' · Up from none in the prior period',
-                'color' => $this->comparisonColor(improved: $tone !== 'lower'),
-                'icon' => Heroicon::OutlinedArrowTrendingUp,
+                'description' => $range.' · No prior-period data',
+                'color' => 'gray',
+                'icon' => Heroicon::OutlinedMinus,
             ];
         }
 

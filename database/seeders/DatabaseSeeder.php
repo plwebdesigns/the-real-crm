@@ -20,6 +20,7 @@ class DatabaseSeeder extends Seeder
             LookupSeeder::class,
             LeadSeeder::class,
             SaleSeeder::class,
+            TaskSeeder::class,
         ]);
     }
 }

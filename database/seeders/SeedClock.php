@@ -87,6 +87,19 @@ class SeedClock
         return $accepted->setTimezone($end->getTimezone());
     }
 
+    /**
+     * One instant, moved out of a daylight-saving gap, in the source timezone.
+     *
+     * Callers that already know the clock they want (a task due at 10:00,
+     * not a random instant) use this instead of {@see between()}.
+     */
+    public function at(DateTimeInterface $timestamp): CarbonImmutable
+    {
+        $zoned = CarbonImmutable::parse($timestamp);
+
+        return $this->accept($zoned)->setTimezone($zoned->getTimezone());
+    }
+
     public function accept(DateTimeInterface $timestamp): CarbonImmutable
     {
         $utc = CarbonImmutable::parse($timestamp)->utc();

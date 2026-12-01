@@ -36,6 +36,28 @@ class SeedClockTest extends TestCase
         $this->assertSame('2026-03-08 02:43:24', $accepted->format('Y-m-d H:i:s'));
     }
 
+    public function test_at_keeps_a_valid_clock_in_the_source_timezone(): void
+    {
+        $clock = new SeedClock(new DateTimeZone('America/New_York'));
+        $timestamp = CarbonImmutable::parse('2026-10-11 10:00:00', 'America/New_York');
+
+        $accepted = $clock->at($timestamp);
+
+        $this->assertSame('America/New_York', $accepted->getTimezone()->getName());
+        $this->assertSame('2026-10-11 10:00:00', $accepted->format('Y-m-d H:i:s'));
+    }
+
+    public function test_at_moves_a_spring_forward_gap_and_keeps_the_source_timezone(): void
+    {
+        $clock = new SeedClock(new DateTimeZone('America/New_York'));
+        $timestamp = CarbonImmutable::parse('2026-03-08 02:43:24', 'UTC');
+
+        $accepted = $clock->at($timestamp);
+
+        $this->assertSame('UTC', $accepted->getTimezone()->getName());
+        $this->assertSame('2026-03-08 03:43:24', $accepted->format('Y-m-d H:i:s'));
+    }
+
     public function test_between_keeps_the_clock_in_the_bounds_timezone(): void
     {
         $clock = new SeedClock(new DateTimeZone('UTC'));
