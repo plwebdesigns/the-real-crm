@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Pages\Dashboard;
 use App\Filament\Pages\EditProfile;
 use App\Filament\Widgets\AssignedLeadsTable;
 use App\Filament\Widgets\LeadsStatsOverview;
@@ -11,11 +12,11 @@ use App\Http\Controllers\Auth\AcceptEmailVerificationController;
 use App\Http\Controllers\LeadDocumentController;
 use App\Http\Controllers\SaleDocumentController;
 use App\Http\Middleware\EnsurePasswordIsSet;
+use App\Models\User;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Pages\Dashboard;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -65,6 +66,15 @@ class AppPanelProvider extends PanelProvider
                 fn (): View => view('filament.login-demo'),
             )
             ->brandName(fn (): ?string => config('app.company_name'))
+            ->homeUrl(function (): string {
+                $user = auth()->user();
+
+                if ($user instanceof User) {
+                    return Dashboard::landingUrlFor($user);
+                }
+
+                return Dashboard::getUrl();
+            })
             ->sidebarCollapsibleOnDesktop()
             ->colors([
                 'primary' => Color::Lime,

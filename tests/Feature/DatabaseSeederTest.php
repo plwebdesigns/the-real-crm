@@ -7,6 +7,7 @@ use App\Models\LeadSource;
 use App\Models\LeadStatus;
 use App\Models\Sale;
 use App\Models\SaleStatus;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\TestCase;
@@ -106,5 +107,59 @@ class DatabaseSeederTest extends TestCase
                 );
             }
         }
+    }
+
+    public function test_each_office_user_has_overdue_today_upcoming_and_completed_tasks(): void
+    {
+        $this->travelTo('2026-10-11 15:00:00');
+
+        $this->seed();
+
+        $agents = User::query()->whereNotNull('location_id')->orderBy('id')->get();
+        $today = now()->toDateString();
+
+        $this->assertCount(11, $agents);
+        $this->assertSame(66, Task::query()->count());
+
+        foreach ($agents as $agent) {
+            $this->assertSame(6, $agent->tasks()->count(), $agent->email);
+            $this->assertSame(
+                1,
+                $agent->tasks()->open()->where('due_at', '<', now()->startOfDay())->count(),
+                "{$agent->email} has no overdue task.",
+            );
+            $this->assertSame(
+                1,
+                $agent->tasks()->open()->whereDate('due_at', $today)->count(),
+                "{$agent->email} has no task due today.",
+            );
+            $this->assertSame(
+                2,
+                $agent->tasks()->open()->where('due_at', '>', now()->endOfDay())->count(),
+                "{$agent->email} has no upcoming task.",
+            );
+            $this->assertSame(2, $agent->tasks()->completed()->count(), $agent->email);
+            $this->assertSame(2, $agent->tasks()->whereNotNull('sale_id')->count(), $agent->email);
+        }
+
+        $brokenSaleLinks = Task::query()
+            ->whereNotNull('sale_id')
+            ->with('sale')
+            ->get()
+            ->filter(fn (Task $task): bool => $task->sale?->lead_id !== $task->lead_id)
+            ->count();
+
+        $this->assertSame(0, $brokenSaleLinks);
+
+        $demo = User::query()->where('email', 'demo@example.com')->firstOrFail();
+        $downtownAdmin = User::query()->where('email', 'downtownadmin@example.com')->firstOrFail();
+        $westsideAdmin = User::query()->where('email', 'westsideadmin@example.com')->firstOrFail();
+        $superAdmin = User::query()->where('email', 'superadmin@example.com')->firstOrFail();
+
+        $this->assertSame(36, Task::query()->visibleTo($demo)->count());
+        $this->assertSame(36, Task::query()->visibleTo($downtownAdmin)->count());
+        $this->assertSame(30, Task::query()->visibleTo($westsideAdmin)->count());
+        $this->assertSame(66, Task::query()->visibleTo($superAdmin)->count());
+        $this->assertSame(0, $superAdmin->tasks()->count());
     }
 }

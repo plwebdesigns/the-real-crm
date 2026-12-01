@@ -100,11 +100,12 @@ class AnalyticsTest extends TestCase
 
     public function test_personal_dashboard_does_not_include_firm_analytics_widgets(): void
     {
-        $admin = User::factory()->superAdmin()->create();
+        $admin = User::factory()->admin()->create();
 
         $this->actingAs($admin)
             ->get(Dashboard::getUrl(isAbsolute: false))
             ->assertOk()
+            ->assertSee('Dashboard')
             ->assertSeeLivewire(SalesStatsOverview::class)
             ->assertDontSeeLivewire(FirmSalesStatsOverview::class)
             ->assertDontSeeLivewire(FirmLeadsStatsOverview::class)
@@ -188,7 +189,8 @@ class AnalyticsTest extends TestCase
             ->assertSee('Pending sales')
             ->assertSee('1')
             ->assertSee('Jan 1 – Sep 14, 2026')
-            ->assertSee('Up from none in the prior period')
+            ->assertSee('No prior-period data')
+            ->assertDontSee('Up from none in the prior period')
             ->assertSee('Open pipeline')
             ->assertSee('$300,000.00')
             ->assertSee('$9,000.00');
@@ -721,6 +723,69 @@ class AnalyticsTest extends TestCase
             ->assertSee('Jan 1 – Dec 31, 2025');
     }
 
+    public function test_lost_leads_with_no_prior_period_use_a_neutral_caption(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $admin = User::factory()->superAdmin()->create();
+        Lead::factory()->lost()->create(['created_at' => '2026-03-01']);
+
+        $description = $this->descriptionFor(
+            Livewire::actingAs($admin)->test(FirmLeadsStatsOverview::class)->html(),
+            'Lost leads',
+        );
+
+        $this->assertStringContainsString('No prior-period data', $description);
+        $this->assertStringContainsString('M5 12h14', $description);
+        $this->assertStringNotContainsString('fi-color-danger', $description);
+        $this->assertStringNotContainsString('fi-color-success', $description);
+        $this->assertStringNotContainsString('M2.25 18 9 11.25', $description);
+        $this->assertStringNotContainsString('M2.25 6 9 12.75', $description);
+        $this->assertStringNotContainsString('Up from none', $description);
+    }
+
+    public function test_lost_leads_rising_from_a_prior_period_is_marked_worse(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $admin = User::factory()->superAdmin()->create();
+        Lead::factory()->lost()->create(['created_at' => '2026-03-01']);
+        Lead::factory()->lost()->create(['created_at' => '2026-04-01']);
+        Lead::factory()->lost()->create(['created_at' => '2025-03-01']);
+
+        $html = Livewire::actingAs($admin)->test(FirmLeadsStatsOverview::class)->html();
+        $lost = $this->descriptionFor($html, 'Lost leads');
+        $total = $this->descriptionFor($html, 'Total leads');
+
+        $this->assertStringContainsString('100% above prior period', $lost);
+        $this->assertStringContainsString('fi-color-danger', $lost);
+        $this->assertStringContainsString('M2.25 18 9 11.25', $lost);
+        $this->assertStringNotContainsString('fi-color-success', $lost);
+        $this->assertStringContainsString('100% above prior period', $total);
+        $this->assertStringNotContainsString('fi-color-danger', $total);
+        $this->assertStringNotContainsString('fi-color-success', $total);
+    }
+
+    public function test_lost_leads_falling_from_a_prior_period_is_marked_better(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $admin = User::factory()->superAdmin()->create();
+        Lead::factory()->lost()->create(['created_at' => '2026-03-01']);
+        Lead::factory()->lost()->create(['created_at' => '2025-03-01']);
+        Lead::factory()->lost()->create(['created_at' => '2025-04-01']);
+
+        $description = $this->descriptionFor(
+            Livewire::actingAs($admin)->test(FirmLeadsStatsOverview::class)->html(),
+            'Lost leads',
+        );
+
+        $this->assertStringContainsString('50% below prior period', $description);
+        $this->assertStringContainsString('fi-color-success', $description);
+        $this->assertStringContainsString('M2.25 6 9 12.75', $description);
+        $this->assertStringNotContainsString('fi-color-danger', $description);
+    }
+
     public function test_lead_stats_ignore_leads_created_before_the_period(): void
     {
         $this->travelTo('2026-09-14 12:00:00');
@@ -997,6 +1062,25 @@ class AnalyticsTest extends TestCase
 
         $this->assertStringContainsString('Zillow', $content);
         $this->assertStringContainsString('450000.00', $content);
+    }
+
+    private function descriptionFor(string $html, string $label): string
+    {
+        $labelPosition = strpos($html, $label);
+
+        $this->assertNotFalse($labelPosition, "Missing stat [{$label}].");
+
+        $descriptionPosition = strpos($html, 'fi-wi-stats-overview-stat-description', $labelPosition);
+
+        $this->assertNotFalse($descriptionPosition, "Missing description for [{$label}].");
+
+        $tagStart = strrpos(substr($html, 0, $descriptionPosition), '<div');
+        $end = strpos($html, '</div>', $descriptionPosition);
+
+        $this->assertNotFalse($tagStart);
+        $this->assertNotFalse($end);
+
+        return substr($html, $tagStart, $end - $tagStart);
     }
 
     private function assignLead(Lead $lead, User $agent): Lead
