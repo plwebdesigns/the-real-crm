@@ -17,7 +17,6 @@ use App\Filament\Widgets\LeadSourcePerformanceTable;
 use App\Filament\Widgets\LeadsStatsOverview;
 use App\Filament\Widgets\LeadTypePerformanceTable;
 use App\Filament\Widgets\LocationPerformanceTable;
-use App\Filament\Widgets\MyTasksTable;
 use App\Filament\Widgets\SalesStatsOverview;
 use App\Models\Lead;
 use App\Models\LeadActivity;
@@ -107,7 +106,6 @@ class AnalyticsTest extends TestCase
             ->get(Dashboard::getUrl(isAbsolute: false))
             ->assertOk()
             ->assertSee('Dashboard')
-            ->assertDontSee('Firm overview')
             ->assertSeeLivewire(SalesStatsOverview::class)
             ->assertDontSeeLivewire(FirmSalesStatsOverview::class)
             ->assertDontSeeLivewire(FirmLeadsStatsOverview::class)
@@ -116,24 +114,6 @@ class AnalyticsTest extends TestCase
             ->assertDontSeeLivewire(ClosedVolumeChart::class)
             ->assertDontSeeLivewire(LocationPerformanceTable::class)
             ->assertDontSeeLivewire(LeadTypePerformanceTable::class);
-    }
-
-    public function test_super_admin_dashboard_shows_firm_wide_stats(): void
-    {
-        $admin = User::factory()->superAdmin()->create();
-
-        $this->actingAs($admin)
-            ->get(Dashboard::getUrl(isAbsolute: false))
-            ->assertOk()
-            ->assertSee('Firm overview')
-            ->assertSee('Year to date across every office')
-            ->assertSeeLivewire(FirmSalesStatsOverview::class)
-            ->assertSeeLivewire(FirmLeadsStatsOverview::class)
-            ->assertSeeLivewire(ClosedVolumeChart::class)
-            ->assertDontSeeLivewire(SalesStatsOverview::class)
-            ->assertDontSeeLivewire(LeadsStatsOverview::class)
-            ->assertDontSeeLivewire(AssignedLeadsTable::class)
-            ->assertDontSeeLivewire(MyTasksTable::class);
     }
 
     public function test_super_admin_can_limit_firm_sales_stats_to_one_location(): void

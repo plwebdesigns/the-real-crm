@@ -12,6 +12,7 @@ use App\Http\Controllers\Auth\AcceptEmailVerificationController;
 use App\Http\Controllers\LeadDocumentController;
 use App\Http\Controllers\SaleDocumentController;
 use App\Http\Middleware\EnsurePasswordIsSet;
+use App\Models\User;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -65,6 +66,15 @@ class AppPanelProvider extends PanelProvider
                 fn (): View => view('filament.login-demo'),
             )
             ->brandName(fn (): ?string => config('app.company_name'))
+            ->homeUrl(function (): string {
+                $user = auth()->user();
+
+                if ($user instanceof User) {
+                    return Dashboard::landingUrlFor($user);
+                }
+
+                return Dashboard::getUrl();
+            })
             ->sidebarCollapsibleOnDesktop()
             ->colors([
                 'primary' => Color::Lime,

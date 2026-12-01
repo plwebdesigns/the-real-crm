@@ -2,61 +2,38 @@
 
 namespace App\Filament\Pages;
 
-use App\Filament\Widgets\ClosedVolumeChart;
-use App\Filament\Widgets\FirmLeadsStatsOverview;
-use App\Filament\Widgets\FirmSalesStatsOverview;
 use App\Models\User;
 use Filament\Pages\Dashboard as BaseDashboard;
-use Filament\Widgets\Widget;
-use Filament\Widgets\WidgetConfiguration;
-use Illuminate\Contracts\Support\Htmlable;
 
 class Dashboard extends BaseDashboard
 {
     protected static bool $isDiscovered = false;
 
-    public function getHeading(): string|Htmlable|null
-    {
-        if ($this->showsFirmOverview()) {
-            return 'Firm overview';
-        }
-
-        return parent::getHeading();
-    }
-
-    public function getSubheading(): string|Htmlable|null
-    {
-        if ($this->showsFirmOverview()) {
-            return 'Year to date across every office';
-        }
-
-        return parent::getSubheading();
-    }
-
     /**
-     * Super admins have no assigned pipeline, so the home page shows the
-     * firm-wide year-to-date snapshot. Analytics keeps the period picker,
-     * location filter, and breakdown tables.
-     *
-     * @return array<class-string<Widget>|WidgetConfiguration>
+     * Where this user lands after signing in, and where `/` sends them.
      */
-    public function getWidgets(): array
+    public static function landingUrlFor(User $user): string
     {
-        if ($this->showsFirmOverview()) {
-            return [
-                FirmSalesStatsOverview::class,
-                FirmLeadsStatsOverview::class,
-                ClosedVolumeChart::class,
-            ];
+        if ($user->is_super_admin) {
+            return Analytics::getUrl();
         }
 
-        return parent::getWidgets();
+        return static::getUrl();
     }
 
-    private function showsFirmOverview(): bool
+    public static function shouldRegisterNavigation(): bool
     {
         $user = auth()->user();
 
-        return $user instanceof User && $user->is_super_admin;
+        return ! ($user instanceof User && $user->is_super_admin);
+    }
+
+    public function mount(): void
+    {
+        $user = auth()->user();
+
+        if ($user instanceof User && $user->is_super_admin) {
+            $this->redirect(static::landingUrlFor($user));
+        }
     }
 }

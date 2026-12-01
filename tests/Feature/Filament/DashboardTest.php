@@ -2,16 +2,20 @@
 
 namespace Tests\Feature\Filament;
 
+use App\Filament\Pages\Analytics;
 use App\Filament\Resources\Leads\LeadResource;
 use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Widgets\AssignedLeadsTable;
 use App\Filament\Widgets\LeadsStatsOverview;
+use App\Filament\Widgets\MyTasksTable;
 use App\Filament\Widgets\SalesStatsOverview;
 use App\Models\Lead;
 use App\Models\Sale;
 use App\Models\SaleStatus;
 use App\Models\SaleUser;
 use App\Models\User;
+use Filament\Auth\Pages\Login;
+use Filament\Facades\Filament;
 use Filament\Pages\Dashboard;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
@@ -32,7 +36,72 @@ class DashboardTest extends TestCase
 
         $this->actingAs($agent)
             ->get(Dashboard::getUrl(isAbsolute: false))
-            ->assertOk();
+            ->assertOk()
+            ->assertSee('Dashboard')
+            ->assertSeeLivewire(SalesStatsOverview::class)
+            ->assertSeeLivewire(LeadsStatsOverview::class)
+            ->assertSeeLivewire(AssignedLeadsTable::class)
+            ->assertSeeLivewire(MyTasksTable::class);
+    }
+
+    public function test_office_admin_login_opens_the_dashboard(): void
+    {
+        $admin = User::factory()->admin()->create();
+
+        Livewire::test(Login::class)
+            ->fillForm([
+                'email' => $admin->email,
+                'password' => 'password',
+            ])
+            ->call('authenticate')
+            ->assertRedirect(Filament::getUrl());
+
+        $this->actingAs($admin)
+            ->get(Dashboard::getUrl(isAbsolute: false))
+            ->assertOk()
+            ->assertSee('Dashboard');
+    }
+
+    public function test_super_admin_visiting_the_dashboard_is_sent_to_analytics(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+
+        $this->actingAs($admin)
+            ->get(Dashboard::getUrl(isAbsolute: false))
+            ->assertRedirect(Analytics::getUrl());
+    }
+
+    public function test_super_admin_login_lands_on_analytics(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+
+        Livewire::test(Login::class)
+            ->fillForm([
+                'email' => $admin->email,
+                'password' => 'password',
+            ])
+            ->call('authenticate')
+            ->assertRedirect(Analytics::getUrl());
+    }
+
+    public function test_super_admin_navigation_hides_the_dashboard(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+
+        $html = $this->actingAs($admin)
+            ->get(Analytics::getUrl(isAbsolute: false))
+            ->assertOk()
+            ->assertSee('Analytics')
+            ->getContent();
+
+        $this->assertDoesNotMatchRegularExpression(
+            '/fi-sidebar-item-label\b[^>]*>\s*Dashboard\s*</s',
+            $html,
+        );
+        $this->assertMatchesRegularExpression(
+            '/fi-sidebar-item-label\b[^>]*>\s*Analytics\s*</s',
+            $html,
+        );
     }
 
     public function test_agent_sees_year_to_date_closed_and_pending_sales_stats(): void
