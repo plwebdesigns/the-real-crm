@@ -23,7 +23,8 @@ class LeadFactory extends Factory
             'first_name' => fake()->firstName(),
             'last_name' => fake()->lastName(),
             'email' => fake()->unique()->safeEmail(),
-            'phone' => fake()->phoneNumber(),
+            // Filament TextInput::tel() rejects some Faker formats (e.g. "+1 (555) 123-4567").
+            'phone' => fake()->numerify('###-###-####'),
             'type' => fake()->randomElement(SaleType::cases()),
             'lead_status_id' => LeadStatus::factory(),
             'lead_source_id' => LeadSource::factory(),
