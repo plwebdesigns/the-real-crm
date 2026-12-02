@@ -30,6 +30,10 @@ class ListLeads extends ListRecords
                 ->modifyQueryUsing(
                     fn (Builder $query): Builder => $query->working(),
                 ),
+            'stale' => Tab::make()
+                ->modifyQueryUsing(
+                    fn (Builder $query): Builder => $query->staleWorking(),
+                ),
             'lost' => Tab::make()
                 ->modifyQueryUsing(
                     fn (Builder $query): Builder => $query->lost(),
