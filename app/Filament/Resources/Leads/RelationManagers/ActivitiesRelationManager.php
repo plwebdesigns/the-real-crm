@@ -2,15 +2,12 @@
 
 namespace App\Filament\Resources\Leads\RelationManagers;
 
-use App\Enums\LeadActivityType;
+use App\Filament\Resources\Leads\Schemas\LeadActivityForm;
 use App\Models\Lead;
 use App\Models\User;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
-use Filament\Forms\Components\DateTimePicker;
-use Filament\Forms\Components\Select;
-use Filament\Forms\Components\Textarea;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -50,18 +47,7 @@ class ActivitiesRelationManager extends RelationManager
 
     public function form(Schema $schema): Schema
     {
-        return $schema
-            ->components([
-                Select::make('type')
-                    ->options(LeadActivityType::class)
-                    ->required(),
-                Textarea::make('body')
-                    ->required()
-                    ->rows(4),
-                DateTimePicker::make('happened_at')
-                    ->required()
-                    ->default(now()),
-            ]);
+        return LeadActivityForm::configure($schema);
     }
 
     public function table(Table $table): Table

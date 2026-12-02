@@ -4,12 +4,14 @@ namespace App\Filament\Resources\Leads\Tables;
 
 use App\Enums\SaleType;
 use App\Filament\Resources\Leads\LeadResource;
+use App\Filament\Resources\Leads\Schemas\LeadActivityForm;
 use App\Models\Lead;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
@@ -106,6 +108,7 @@ class LeadsTable
             ])
             ->recordActions([
                 EditAction::make(),
+                self::logActivityAction(),
                 Action::make('createRelatedLead')
                     ->label('Create related lead')
                     ->url(fn (Lead $record): string => LeadResource::getUrl('create', [
@@ -117,5 +120,24 @@ class LeadsTable
                     DeleteBulkAction::make(),
                 ]),
             ]);
+    }
+
+    public static function logActivityAction(): Action
+    {
+        return Action::make('logActivity')
+            ->label('Log activity')
+            ->icon(Heroicon::OutlinedChatBubbleLeftEllipsis)
+            ->modalHeading('Log activity')
+            ->successNotificationTitle('Activity logged.')
+            ->authorize(fn (Lead $record): bool => auth()->user()?->can('update', $record) ?? false)
+            ->schema(LeadActivityForm::components())
+            ->action(function (Lead $record, array $data, Action $action): void {
+                $record->activities()->create([
+                    ...$data,
+                    'user_id' => auth()->id(),
+                ]);
+
+                $action->success();
+            });
     }
 }
