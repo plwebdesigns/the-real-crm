@@ -3,9 +3,11 @@
 namespace App\Filament\Resources\Leads\Pages;
 
 use App\Filament\Resources\Leads\LeadResource;
+use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
+use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 
 class ListLeads extends ListRecords
@@ -15,6 +17,10 @@ class ListLeads extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('board')
+                ->label('Board view')
+                ->icon(Heroicon::OutlinedViewColumns)
+                ->url(LeadResource::getUrl('board', isAbsolute: false)),
             CreateAction::make(),
         ];
     }
