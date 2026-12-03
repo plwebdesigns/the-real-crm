@@ -236,12 +236,18 @@ class DashboardTest extends TestCase
             ->assertCanNotSeeTableRecords([$otherLead]);
     }
 
-    public function test_agent_sees_assigned_working_lost_and_closed_lead_stats(): void
+    public function test_agent_sees_assigned_working_stale_lost_and_closed_lead_stats(): void
     {
+        $this->travelTo('2026-09-14 12:00:00');
+
         $agent = User::factory()->create();
         $this->assignLead(Lead::factory()->asNew()->create(), $agent);
-        $this->assignLead(Lead::factory()->contacted()->create(), $agent);
-        $qualified = $this->assignLead(Lead::factory()->qualified()->create(), $agent);
+        $this->assignLead(Lead::factory()->contacted()->create([
+            'created_at' => now()->subDays(20),
+        ]), $agent);
+        $qualified = $this->assignLead(Lead::factory()->qualified()->create([
+            'created_at' => now()->subDays(3),
+        ]), $agent);
         $this->assignLead(Lead::factory()->lost()->create(), $agent);
         Sale::factory()->closed()->for($qualified)->create();
 
@@ -252,6 +258,8 @@ class DashboardTest extends TestCase
                 '4',
                 'Working leads',
                 '2',
+                'Stale working leads',
+                '1',
                 'Lost leads',
                 '1',
                 'Percent of leads closed',
@@ -267,16 +275,23 @@ class DashboardTest extends TestCase
             ->test(LeadsStatsOverview::class)
             ->assertSeeHtml(e($this->leadsIndexUrl('all', $agent)))
             ->assertSeeHtml(e($this->leadsIndexUrl('working', $agent)))
+            ->assertSeeHtml(e($this->leadsIndexUrl('stale', $agent)))
             ->assertSeeHtml(e($this->leadsIndexUrl('lost', $agent)))
             ->assertSeeHtml(e($this->leadsIndexUrl('closed', $agent)));
     }
 
     public function test_lead_stats_do_not_include_another_agents_leads(): void
     {
+        $this->travelTo('2026-09-14 12:00:00');
+
         $agent = User::factory()->create();
         $otherAgent = User::factory()->create();
-        $this->assignLead(Lead::factory()->contacted()->create(), $agent);
-        $this->assignLead(Lead::factory()->contacted()->create(), $otherAgent);
+        $this->assignLead(Lead::factory()->contacted()->create([
+            'created_at' => now()->subDays(20),
+        ]), $agent);
+        $this->assignLead(Lead::factory()->contacted()->create([
+            'created_at' => now()->subDays(20),
+        ]), $otherAgent);
         $this->assignLead(Lead::factory()->lost()->create(), $otherAgent);
         $otherClosed = $this->assignLead(Lead::factory()->qualified()->create(), $otherAgent);
         Sale::factory()->closed()->for($otherClosed)->create();
@@ -287,6 +302,8 @@ class DashboardTest extends TestCase
                 'Leads assigned',
                 '1',
                 'Working leads',
+                '1',
+                'Stale working leads',
                 '1',
                 'Lost leads',
                 '0',

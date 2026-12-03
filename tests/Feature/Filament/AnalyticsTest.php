@@ -335,6 +335,7 @@ class AnalyticsTest extends TestCase
             ->test(FirmLeadsStatsOverview::class)
             ->assertSeeHtml(e($this->leadsIndexUrl('all')))
             ->assertSeeHtml(e($this->leadsIndexUrl('working')))
+            ->assertSeeHtml(e($this->leadsIndexUrl('stale')))
             ->assertSeeHtml(e($this->leadsIndexUrl('lost')))
             ->assertSeeHtml(e($this->leadsIndexUrl('closed')))
             ->assertDontSeeHtml('filters');

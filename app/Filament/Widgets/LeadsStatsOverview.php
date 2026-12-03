@@ -25,6 +25,7 @@ class LeadsStatsOverview extends StatsOverviewWidget
 
         $assignedCount = $user->leads()->count();
         $workingCount = $user->leads()->working()->count();
+        $staleCount = $user->leads()->staleWorking()->count();
         $lostCount = $user->leads()->lost()->count();
         $closedCount = $user->leads()->closed()->count();
         $closedPercent = $assignedCount === 0
@@ -42,6 +43,11 @@ class LeadsStatsOverview extends StatsOverviewWidget
                 ->descriptionIcon(Heroicon::OutlinedBolt)
                 ->color('info')
                 ->url($this->leadsIndexUrl('working', $user)),
+            Stat::make('Stale working leads', (string) $staleCount)
+                ->description('No activity in 14 days')
+                ->descriptionIcon(Heroicon::OutlinedClock)
+                ->color($staleCount > 0 ? 'warning' : 'gray')
+                ->url($this->leadsIndexUrl('stale', $user)),
             Stat::make('Lost leads', (string) $lostCount)
                 ->description('No longer active')
                 ->descriptionIcon(Heroicon::OutlinedXCircle)

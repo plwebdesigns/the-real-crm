@@ -2,12 +2,14 @@
 
 namespace Tests\Feature\Filament;
 
+use App\Enums\LeadActivityType;
 use App\Enums\SaleType;
 use App\Filament\Resources\Leads\LeadResource;
 use App\Filament\Resources\Leads\Pages\CreateLead;
 use App\Filament\Resources\Leads\Pages\EditLead;
 use App\Filament\Resources\Leads\Pages\ListLeads;
 use App\Models\Lead;
+use App\Models\LeadActivity;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
 use App\Models\Location;
@@ -215,6 +217,63 @@ class LeadResourceTest extends TestCase
             ])
             ->assertCanSeeTableRecords([$contacted, $qualified])
             ->assertCanNotSeeTableRecords([$new, $lost, $otherContacted]);
+    }
+
+    public function test_stale_tab_shows_working_leads_untouched_for_14_days_for_the_selected_agent(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create();
+        $otherAgent = User::factory()->for($location)->create();
+        $stale = $this->assignLead(
+            Lead::factory()->contacted()->recycle($location)->create([
+                'created_at' => now()->subDays(20),
+            ]),
+            $agent,
+        );
+        $fresh = $this->assignLead(
+            Lead::factory()->contacted()->recycle($location)->create([
+                'created_at' => now()->subDays(3),
+            ]),
+            $agent,
+        );
+        $touched = $this->assignLead(
+            Lead::factory()->qualified()->recycle($location)->create([
+                'created_at' => now()->subDays(30),
+            ]),
+            $agent,
+        );
+        $lost = $this->assignLead(
+            Lead::factory()->lost()->recycle($location)->create([
+                'created_at' => now()->subDays(40),
+            ]),
+            $agent,
+        );
+        $otherStale = $this->assignLead(
+            Lead::factory()->contacted()->recycle($location)->create([
+                'created_at' => now()->subDays(25),
+            ]),
+            $otherAgent,
+        );
+        LeadActivity::factory()->create([
+            'lead_id' => $touched->id,
+            'user_id' => $agent->id,
+            'type' => LeadActivityType::Call,
+            'happened_at' => now()->subDay(),
+        ]);
+
+        Livewire::actingAs($agent)
+            ->test(ListLeads::class, [
+                'activeTab' => 'stale',
+                'tableFilters' => [
+                    'agents' => [
+                        'value' => $agent->id,
+                    ],
+                ],
+            ])
+            ->assertCanSeeTableRecords([$stale])
+            ->assertCanNotSeeTableRecords([$fresh, $touched, $lost, $otherStale]);
     }
 
     public function test_lost_tab_shows_lost_leads_for_the_selected_agent(): void

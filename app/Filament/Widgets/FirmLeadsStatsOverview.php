@@ -98,7 +98,7 @@ class FirmLeadsStatsOverview extends StatsOverviewWidget
                 ->description('No activity in 14 days')
                 ->descriptionIcon(Heroicon::OutlinedClock)
                 ->color($staleCount > 0 ? 'warning' : 'gray')
-                ->url($this->leadsIndexUrl('working')),
+                ->url($this->leadsIndexUrl('stale')),
         ];
     }
 
