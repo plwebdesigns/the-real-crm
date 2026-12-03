@@ -22,7 +22,7 @@ class ClosedVolumeChart extends ChartWidget
 
     protected ?string $maxHeight = '16rem';
 
-    protected int|string|array $columnSpan = 'full';
+    protected int|string|array $columnSpan = 1;
 
     protected ?string $pollingInterval = null;
 

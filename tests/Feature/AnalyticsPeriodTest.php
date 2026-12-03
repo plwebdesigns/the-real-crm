@@ -68,4 +68,42 @@ class AnalyticsPeriodTest extends TestCase
         $this->assertSame('2024-12-31', AnalyticsPeriod::LastYear->previousRange()[1]->toDateString());
         $this->assertSame('Jan 1 – Dec 31, 2025', AnalyticsPeriod::LastYear->description());
     }
+
+    public function test_forecast_range_extends_open_periods_through_the_calendar_unit(): void
+    {
+        $this->travelTo('2026-10-20 15:00:00');
+
+        $this->assertSame('2026-10-01', AnalyticsPeriod::Month->forecastRange()[0]->toDateString());
+        $this->assertSame('2026-10-31', AnalyticsPeriod::Month->forecastRange()[1]->toDateString());
+        $this->assertSame('2026-10-01', AnalyticsPeriod::Quarter->forecastRange()[0]->toDateString());
+        $this->assertSame('2026-12-31', AnalyticsPeriod::Quarter->forecastRange()[1]->toDateString());
+        $this->assertSame('2026-01-01', AnalyticsPeriod::YearToDate->forecastRange()[0]->toDateString());
+        $this->assertSame('2026-12-31', AnalyticsPeriod::YearToDate->forecastRange()[1]->toDateString());
+        $this->assertSame('2025-01-01', AnalyticsPeriod::LastYear->forecastRange()[0]->toDateString());
+        $this->assertSame('2025-12-31', AnalyticsPeriod::LastYear->forecastRange()[1]->toDateString());
+    }
+
+    public function test_forecast_months_include_remaining_months_in_the_year(): void
+    {
+        $this->travelTo('2026-10-20 15:00:00');
+
+        $months = collect(AnalyticsPeriod::YearToDate->forecastMonths())
+            ->map(fn ($month): string => $month->format('Y-m'))
+            ->all();
+
+        $this->assertSame([
+            '2026-01',
+            '2026-02',
+            '2026-03',
+            '2026-04',
+            '2026-05',
+            '2026-06',
+            '2026-07',
+            '2026-08',
+            '2026-09',
+            '2026-10',
+            '2026-11',
+            '2026-12',
+        ], $months);
+    }
 }

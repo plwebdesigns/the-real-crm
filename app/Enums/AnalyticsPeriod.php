@@ -102,7 +102,44 @@ enum AnalyticsPeriod: string
      */
     public function months(): array
     {
-        [$start, $end] = $this->range();
+        return $this->monthsForRange(...$this->range());
+    }
+
+    /**
+     * Inclusive dates for pending-pipeline forecasting.
+     *
+     * Open periods (month / quarter / YTD) extend through the end of that
+     * calendar unit so coaches can see expected closes still ahead.
+     *
+     * @return array{0: CarbonImmutable, 1: CarbonImmutable}
+     */
+    public function forecastRange(): array
+    {
+        $today = $this->today();
+
+        return match ($this) {
+            self::Month => [$today->startOfMonth(), $today->endOfMonth()->startOfDay()],
+            self::Quarter => [$today->startOfQuarter(), $today->endOfQuarter()->startOfDay()],
+            self::YearToDate => [$today->startOfYear(), $today->endOfYear()->startOfDay()],
+            self::LastYear => $this->range(),
+        };
+    }
+
+    /**
+     * First day of each month that overlaps the forecast range.
+     *
+     * @return list<CarbonImmutable>
+     */
+    public function forecastMonths(): array
+    {
+        return $this->monthsForRange(...$this->forecastRange());
+    }
+
+    /**
+     * @return list<CarbonImmutable>
+     */
+    private function monthsForRange(CarbonImmutable $start, CarbonImmutable $end): array
+    {
         $cursor = $start->startOfMonth();
         $last = $end->startOfMonth();
         $months = [];
