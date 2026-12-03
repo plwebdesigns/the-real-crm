@@ -16,6 +16,13 @@ class SaleSeeder extends Seeder
 {
     private const int SALES_PER_AGENT = 12;
 
+    private const int SLIPPED_PIPELINE_COUNT = 2;
+
+    private int $pendingSaleCount = 0;
+
+    /** @var list<string>|null */
+    private ?array $expectedCloseDates = null;
+
     /**
      * Run the database seeds.
      */
@@ -100,10 +107,16 @@ class SaleSeeder extends Seeder
         $attributes = [
             'created_at' => $occurredAt,
             'updated_at' => $occurredAt,
+            'expected_close_at' => null,
         ];
 
         if ($sale->status?->slug === 'closed') {
             $attributes['closed_at'] = $occurredAt;
+        }
+
+        if ($sale->status?->slug === 'pending') {
+            $attributes['closed_at'] = null;
+            $attributes['expected_close_at'] = $this->expectedCloseAt($clock);
         }
 
         $sale->forceFill($attributes)->save();
@@ -115,5 +128,68 @@ class SaleSeeder extends Seeder
                 100,
             ),
         ]);
+    }
+
+    /**
+     * Pending closes spread from SeedClock's today: two already past due, then the
+     * rest of this year and the first half of next year.
+     */
+    private function expectedCloseAt(SeedClock $clock): string
+    {
+        $dates = $this->expectedCloseDates ??= $this->buildExpectedCloseDates($clock);
+        $upcoming = array_slice($dates, self::SLIPPED_PIPELINE_COUNT);
+
+        if ($this->pendingSaleCount < self::SLIPPED_PIPELINE_COUNT) {
+            $date = $dates[$this->pendingSaleCount];
+        } else {
+            $date = $upcoming[($this->pendingSaleCount - self::SLIPPED_PIPELINE_COUNT) % count($upcoming)];
+        }
+
+        $this->pendingSaleCount++;
+
+        return $date;
+    }
+
+    /**
+     * Calendar dates, noon in the application timezone, accepted by the seed clock.
+     *
+     * Index 0 is mid-year last year. Index 1 is a recent slip in the current year
+     * when that year already has a past day. The rest start at the end of this
+     * month and run through June of next year.
+     *
+     * @return list<string>
+     */
+    private function buildExpectedCloseDates(SeedClock $clock): array
+    {
+        $today = now()->copy()->startOfDay();
+        $year = $today->year;
+        $recentSlip = $today->copy()->subDays(21)->startOfDay();
+
+        if ($recentSlip->year < $year && $today->day > 1) {
+            $recentSlip = $today->copy()->subDay()->startOfDay();
+        }
+
+        $dates = [
+            $today->copy()->setDate($year - 1, 6, 15)->startOfDay(),
+            $recentSlip,
+            $today->copy()->endOfMonth()->startOfDay(),
+        ];
+
+        for ($month = $today->month + 1; $month <= 12; $month++) {
+            $dates[] = $today->copy()->setDate($year, $month, 15)->startOfDay();
+        }
+
+        for ($month = 1; $month <= 6; $month++) {
+            $dates[] = $today->copy()->setDate($year + 1, $month, 15)->startOfDay();
+        }
+
+        $unique = [];
+
+        foreach ($dates as $date) {
+            $day = $clock->at($date->copy()->setTime(12, 0))->toDateString();
+            $unique[$day] = $day;
+        }
+
+        return array_values($unique);
     }
 }

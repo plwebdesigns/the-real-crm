@@ -919,13 +919,26 @@ class AnalyticsTest extends TestCase
             'expected_close_at' => '2026-09-02',
         ]);
 
-        Livewire::actingAs($admin)
-            ->test(PendingPipelineForecastChart::class)
-            ->assertSee('Pending pipeline forecast')
-            ->assertSee('300000')
-            ->assertSee('150000')
-            ->assertDontSee('999999')
-            ->assertDontSee('450000');
+        $component = Livewire::actingAs($admin)
+            ->test(PendingPipelineForecastChart::class, [
+                'pageFilters' => [
+                    'period' => AnalyticsPeriod::YearToDate->value,
+                ],
+            ])
+            ->assertSee('Pending pipeline forecast');
+
+        $data = invade($component->instance())->getData();
+
+        $this->assertIsArray($data);
+
+        $this->assertSame(
+            ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+            $data['labels'],
+        );
+        $this->assertSame(
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 300000.0, 0.0, 150000.0, 0.0],
+            $data['datasets'][0]['data'],
+        );
     }
 
     public function test_pending_pipeline_forecast_chart_respects_location_filter(): void
@@ -945,15 +958,50 @@ class AnalyticsTest extends TestCase
             'expected_close_at' => '2026-10-20',
         ]);
 
-        Livewire::actingAs($admin)
-            ->test(PendingPipelineForecastChart::class, [
-                'pageFilters' => [
-                    'period' => AnalyticsPeriod::YearToDate->value,
-                    'location_id' => $miami->id,
-                ],
-            ])
-            ->assertSee('275000')
-            ->assertDontSee('480000');
+        $data = $this->pendingPipelineForecastData($admin, [
+            'period' => AnalyticsPeriod::YearToDate->value,
+            'location_id' => $miami->id,
+        ]);
+
+        $this->assertSame(
+            ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+            $data['labels'],
+        );
+        $this->assertSame(
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 275000.0, 0.0, 0.0],
+            $data['datasets'][0]['data'],
+        );
+    }
+
+    public function test_office_admin_pending_pipeline_forecast_excludes_another_locations_sale(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $miami = Location::factory()->create();
+        $boston = Location::factory()->create();
+        $admin = User::factory()->admin()->for($miami)->create();
+        $pendingStatus = $this->pendingStatus();
+        Sale::factory()->pending()->withoutAgents()->recycle([$pendingStatus, $miami])->create([
+            'price' => '275000.00',
+            'expected_close_at' => '2026-10-15',
+        ]);
+        Sale::factory()->pending()->withoutAgents()->recycle([$pendingStatus, $boston])->create([
+            'price' => '480000.00',
+            'expected_close_at' => '2026-10-20',
+        ]);
+
+        $data = $this->pendingPipelineForecastData($admin, [
+            'period' => AnalyticsPeriod::YearToDate->value,
+        ]);
+
+        $this->assertSame(
+            ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'],
+            $data['labels'],
+        );
+        $this->assertSame(
+            [0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 0.0, 275000.0, 0.0, 0.0],
+            $data['datasets'][0]['data'],
+        );
     }
 
     public function test_office_comparison_shows_volume_close_rate_and_pending_pipeline(): void
@@ -1256,5 +1304,23 @@ class AnalyticsTest extends TestCase
             'name' => 'Pending',
             'slug' => 'pending',
         ]);
+    }
+
+    /**
+     * @param  array<string, mixed>  $pageFilters
+     * @return array<string, mixed>
+     */
+    private function pendingPipelineForecastData(User $user, array $pageFilters): array
+    {
+        $component = Livewire::actingAs($user)
+            ->test(PendingPipelineForecastChart::class, [
+                'pageFilters' => $pageFilters,
+            ]);
+
+        $data = invade($component->instance())->getData();
+
+        $this->assertIsArray($data);
+
+        return $data;
     }
 }

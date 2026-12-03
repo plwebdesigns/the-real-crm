@@ -2,6 +2,8 @@
 
 namespace Tests\Feature;
 
+use App\Enums\AnalyticsPeriod;
+use App\Filament\Widgets\PendingPipelineForecastChart;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
@@ -9,7 +11,10 @@ use App\Models\Sale;
 use App\Models\SaleStatus;
 use App\Models\Task;
 use App\Models\User;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class DatabaseSeederTest extends TestCase
@@ -161,5 +166,107 @@ class DatabaseSeederTest extends TestCase
         $this->assertSame(30, Task::query()->visibleTo($westsideAdmin)->count());
         $this->assertSame(66, Task::query()->visibleTo($superAdmin)->count());
         $this->assertSame(0, $superAdmin->tasks()->count());
+    }
+
+    /**
+     * @return array<string, array{0: string, 1: string, 2: list<string>}>
+     */
+    public static function forecastSeedDates(): array
+    {
+        return [
+            'New Year' => ['2026-01-01 03:00:00', 'Jan', ['Jan', 'Feb', 'Mar']],
+            'early January' => ['2026-01-05 03:00:00', 'Jan', ['Jan', 'Feb', 'Mar']],
+            'October' => ['2026-10-11 15:00:00', 'Oct', ['Oct', 'Nov', 'Dec']],
+            'December' => ['2026-12-03 03:00:00', 'Dec', ['Oct', 'Nov', 'Dec']],
+        ];
+    }
+
+    #[DataProvider('forecastSeedDates')]
+    public function test_pending_seeded_sales_get_expected_close_dates_that_fill_forecast_periods(
+        string $now,
+        string $monthLabel,
+        array $quarterLabels,
+    ): void {
+        $this->travelTo($now);
+
+        $this->seed();
+
+        $today = now()->toDateString();
+        $year = now()->year;
+
+        $this->assertGreaterThan(0, Sale::query()->pending()->count());
+        $this->assertSame(0, Sale::query()->pending()->whereNull('expected_close_at')->count());
+        $this->assertSame(
+            0,
+            Sale::query()
+                ->whereHas(
+                    'status',
+                    fn (Builder $status): Builder => $status->whereIn('slug', ['closed', 'cancelled']),
+                )
+                ->whereNotNull('expected_close_at')
+                ->count(),
+        );
+        $this->assertSame(
+            2,
+            Sale::query()->pending()->whereDate('expected_close_at', '<', $today)->count(),
+        );
+        $this->assertGreaterThan(
+            0,
+            Sale::query()->pending()->whereYear('expected_close_at', $year - 1)->count(),
+        );
+        $this->assertGreaterThan(
+            0,
+            Sale::query()->pending()
+                ->whereDate('expected_close_at', '>=', $today)
+                ->whereDate('expected_close_at', '<=', now()->copy()->endOfYear()->toDateString())
+                ->count(),
+        );
+        $this->assertGreaterThan(
+            0,
+            Sale::query()->pending()->whereYear('expected_close_at', $year + 1)->count(),
+        );
+
+        $admin = User::query()->where('email', 'superadmin@example.com')->firstOrFail();
+        $yearLabels = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+        $default = $this->pendingPipelineForecastData($admin, []);
+        $this->assertSame($yearLabels, $default['labels']);
+        $this->assertGreaterThan(0, max($default['datasets'][0]['data']));
+
+        $month = $this->pendingPipelineForecastData($admin, [
+            'period' => AnalyticsPeriod::Month->value,
+        ]);
+        $this->assertSame([$monthLabel], $month['labels']);
+        $this->assertGreaterThan(0, $month['datasets'][0]['data'][0]);
+
+        $quarter = $this->pendingPipelineForecastData($admin, [
+            'period' => AnalyticsPeriod::Quarter->value,
+        ]);
+        $this->assertSame($quarterLabels, $quarter['labels']);
+        $this->assertGreaterThan(0, max($quarter['datasets'][0]['data']));
+
+        $lastYear = $this->pendingPipelineForecastData($admin, [
+            'period' => AnalyticsPeriod::LastYear->value,
+        ]);
+        $this->assertSame($yearLabels, $lastYear['labels']);
+        $this->assertGreaterThan(0, max($lastYear['datasets'][0]['data']));
+    }
+
+    /**
+     * @param  array<string, mixed>  $pageFilters
+     * @return array<string, mixed>
+     */
+    private function pendingPipelineForecastData(User $user, array $pageFilters): array
+    {
+        $component = Livewire::actingAs($user)
+            ->test(PendingPipelineForecastChart::class, [
+                'pageFilters' => $pageFilters,
+            ]);
+
+        $data = invade($component->instance())->getData();
+
+        $this->assertIsArray($data);
+
+        return $data;
     }
 }
