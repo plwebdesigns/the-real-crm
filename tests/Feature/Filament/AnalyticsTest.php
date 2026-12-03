@@ -17,6 +17,7 @@ use App\Filament\Widgets\LeadSourcePerformanceTable;
 use App\Filament\Widgets\LeadsStatsOverview;
 use App\Filament\Widgets\LeadTypePerformanceTable;
 use App\Filament\Widgets\LocationPerformanceTable;
+use App\Filament\Widgets\PendingPipelineForecastChart;
 use App\Filament\Widgets\SalesStatsOverview;
 use App\Models\Lead;
 use App\Models\LeadActivity;
@@ -89,6 +90,7 @@ class AnalyticsTest extends TestCase
             ->assertSeeLivewire(FirmSalesStatsOverview::class)
             ->assertSeeLivewire(FirmLeadsStatsOverview::class)
             ->assertSeeLivewire(ClosedVolumeChart::class)
+            ->assertSeeLivewire(PendingPipelineForecastChart::class)
             ->assertSeeLivewire(LocationPerformanceTable::class)
             ->assertSeeLivewire(LeadTypePerformanceTable::class)
             ->assertSeeLivewire(AgentPerformanceTable::class)
@@ -112,6 +114,7 @@ class AnalyticsTest extends TestCase
             ->assertDontSeeLivewire(AgentPerformanceTable::class)
             ->assertDontSeeLivewire(LeadSourcePerformanceTable::class)
             ->assertDontSeeLivewire(ClosedVolumeChart::class)
+            ->assertDontSeeLivewire(PendingPipelineForecastChart::class)
             ->assertDontSeeLivewire(LocationPerformanceTable::class)
             ->assertDontSeeLivewire(LeadTypePerformanceTable::class);
     }
@@ -890,6 +893,67 @@ class AnalyticsTest extends TestCase
             ->assertSee('125000')
             ->assertSee('2025')
             ->assertSee('2026');
+    }
+
+    public function test_pending_pipeline_forecast_chart_buckets_expected_close_volume_by_month(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $admin = User::factory()->superAdmin()->create();
+        $pendingStatus = $this->pendingStatus();
+        Sale::factory()->pending()->withoutAgents()->recycle($pendingStatus)->create([
+            'price' => '300000.00',
+            'expected_close_at' => '2026-09-20',
+        ]);
+        Sale::factory()->pending()->withoutAgents()->recycle($pendingStatus)->create([
+            'price' => '150000.00',
+            'expected_close_at' => '2026-11-05',
+        ]);
+        Sale::factory()->pending()->withoutAgents()->recycle($pendingStatus)->create([
+            'price' => '999999.00',
+            'expected_close_at' => null,
+        ]);
+        Sale::factory()->closed()->withoutAgents()->recycle($this->closedStatus())->create([
+            'price' => '450000.00',
+            'closed_at' => '2026-09-02',
+            'expected_close_at' => '2026-09-02',
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(PendingPipelineForecastChart::class)
+            ->assertSee('Pending pipeline forecast')
+            ->assertSee('300000')
+            ->assertSee('150000')
+            ->assertDontSee('999999')
+            ->assertDontSee('450000');
+    }
+
+    public function test_pending_pipeline_forecast_chart_respects_location_filter(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $miami = Location::factory()->create(['name' => 'Miami Office']);
+        $boston = Location::factory()->create(['name' => 'Boston Office']);
+        $admin = User::factory()->superAdmin()->create();
+        $pendingStatus = $this->pendingStatus();
+        Sale::factory()->pending()->withoutAgents()->recycle([$pendingStatus, $miami])->create([
+            'price' => '275000.00',
+            'expected_close_at' => '2026-10-15',
+        ]);
+        Sale::factory()->pending()->withoutAgents()->recycle([$pendingStatus, $boston])->create([
+            'price' => '480000.00',
+            'expected_close_at' => '2026-10-20',
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(PendingPipelineForecastChart::class, [
+                'pageFilters' => [
+                    'period' => AnalyticsPeriod::YearToDate->value,
+                    'location_id' => $miami->id,
+                ],
+            ])
+            ->assertSee('275000')
+            ->assertDontSee('480000');
     }
 
     public function test_office_comparison_shows_volume_close_rate_and_pending_pipeline(): void

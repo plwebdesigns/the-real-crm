@@ -9,6 +9,7 @@ use App\Models\Location;
 use App\Models\Sale;
 use App\Models\SaleStatus;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Database\QueryException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Tests\TestCase;
@@ -200,6 +201,40 @@ class SaleTest extends TestCase
         $sale = Sale::factory()->pending()->create();
 
         $this->assertNull($sale->fresh()->closed_at);
+    }
+
+    public function test_expected_to_close_between_includes_only_pending_sales_in_range(): void
+    {
+        $pendingStatus = SaleStatus::factory()->create([
+            'name' => 'Pending',
+            'slug' => 'pending',
+        ]);
+        $closedStatus = SaleStatus::factory()->create([
+            'name' => 'Closed',
+            'slug' => 'closed',
+        ]);
+        $inRange = Sale::factory()->pending()->withoutAgents()->recycle($pendingStatus)->create([
+            'expected_close_at' => '2026-09-20',
+        ]);
+        Sale::factory()->pending()->withoutAgents()->recycle($pendingStatus)->create([
+            'expected_close_at' => '2026-11-01',
+        ]);
+        Sale::factory()->pending()->withoutAgents()->recycle($pendingStatus)->create([
+            'expected_close_at' => null,
+        ]);
+        Sale::factory()->closed()->withoutAgents()->recycle($closedStatus)->create([
+            'closed_at' => '2026-09-15',
+            'expected_close_at' => '2026-09-15',
+        ]);
+
+        $matches = Sale::query()
+            ->expectedToCloseBetween(
+                CarbonImmutable::parse('2026-09-01'),
+                CarbonImmutable::parse('2026-09-30'),
+            )
+            ->pluck('id');
+
+        $this->assertSame([$inRange->id], $matches->all());
     }
 
     public function test_same_agent_cannot_be_attached_to_a_sale_twice(): void
