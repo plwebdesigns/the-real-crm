@@ -2,10 +2,12 @@
 
 namespace Tests\Feature\Filament;
 
+use App\Enums\SaleType;
 use App\Filament\Resources\Leads\LeadResource;
 use App\Filament\Resources\Leads\Pages\LeadBoard;
 use App\Filament\Resources\Leads\Pages\ListLeads;
 use App\Models\Lead;
+use App\Models\LeadSource;
 use App\Models\LeadStatus;
 use App\Models\Location;
 use App\Models\User;
@@ -183,6 +185,19 @@ class LeadBoardTest extends TestCase
         }
     }
 
+    public function test_board_shows_the_same_filter_fields_as_the_list(): void
+    {
+        $agent = User::factory()->create();
+
+        Livewire::actingAs($agent)
+            ->test(LeadBoard::class)
+            ->assertFormFieldExists('type', 'filtersForm')
+            ->assertFormFieldExists('lead_status_id', 'filtersForm')
+            ->assertFormFieldExists('lead_source_id', 'filtersForm')
+            ->assertFormFieldExists('agents', 'filtersForm')
+            ->assertFormFieldIsHidden('location_id', 'filtersForm');
+    }
+
     public function test_super_admin_can_filter_the_board_by_location(): void
     {
         $miami = Location::factory()->create(['name' => 'Miami']);
@@ -202,9 +217,82 @@ class LeadBoardTest extends TestCase
 
         Livewire::actingAs($superAdmin)
             ->test(LeadBoard::class)
+            ->assertFormFieldIsVisible('location_id', 'filtersForm')
             ->assertSee(['Miami Lead', 'Boston Lead'])
-            ->set('locationId', $miami->id)
+            ->set('filters.location_id', $miami->id)
             ->assertSee('Miami Lead')
             ->assertDontSee('Boston Lead');
+    }
+
+    public function test_board_filters_by_type_source_status_and_agent(): void
+    {
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create(['name' => 'Assigned Agent']);
+        $otherAgent = User::factory()->for($location)->create(['name' => 'Other Agent']);
+        $new = LeadStatus::factory()->create(['name' => 'New', 'slug' => 'new']);
+        $contacted = LeadStatus::factory()->create(['name' => 'Contacted', 'slug' => 'contacted']);
+        $zillow = LeadSource::factory()->create(['name' => 'Zillow']);
+        $website = LeadSource::factory()->create(['name' => 'Website']);
+
+        $match = Lead::factory()->recycle($location)->create([
+            'first_name' => 'Match',
+            'last_name' => 'Lead',
+            'type' => SaleType::Buyer,
+            'lead_status_id' => $new->id,
+            'lead_source_id' => $zillow->id,
+        ]);
+        $match->agents()->attach($agent);
+
+        $otherType = Lead::factory()->recycle($location)->create([
+            'first_name' => 'Seller',
+            'last_name' => 'Lead',
+            'type' => SaleType::Seller,
+            'lead_status_id' => $new->id,
+            'lead_source_id' => $zillow->id,
+        ]);
+        $otherType->agents()->attach($agent);
+
+        $otherSource = Lead::factory()->recycle($location)->create([
+            'first_name' => 'Website',
+            'last_name' => 'Lead',
+            'type' => SaleType::Buyer,
+            'lead_status_id' => $new->id,
+            'lead_source_id' => $website->id,
+        ]);
+        $otherSource->agents()->attach($agent);
+
+        $otherStatus = Lead::factory()->recycle($location)->create([
+            'first_name' => 'Contacted',
+            'last_name' => 'Lead',
+            'type' => SaleType::Buyer,
+            'lead_status_id' => $contacted->id,
+            'lead_source_id' => $zillow->id,
+        ]);
+        $otherStatus->agents()->attach($agent);
+
+        $otherAssignee = Lead::factory()->recycle($location)->create([
+            'first_name' => 'Other',
+            'last_name' => 'Assignee',
+            'type' => SaleType::Buyer,
+            'lead_status_id' => $new->id,
+            'lead_source_id' => $zillow->id,
+        ]);
+        $otherAssignee->agents()->attach($otherAgent);
+
+        Livewire::actingAs($agent)
+            ->test(LeadBoard::class)
+            ->set('filters', [
+                'type' => SaleType::Buyer->value,
+                'lead_status_id' => $new->id,
+                'lead_source_id' => $zillow->id,
+                'agents' => $agent->id,
+            ])
+            ->assertSeeHtml('data-lead-id="'.$match->id.'"')
+            ->assertDontSeeHtml([
+                'data-lead-id="'.$otherType->id.'"',
+                'data-lead-id="'.$otherSource->id.'"',
+                'data-lead-id="'.$otherStatus->id.'"',
+                'data-lead-id="'.$otherAssignee->id.'"',
+            ]);
     }
 }

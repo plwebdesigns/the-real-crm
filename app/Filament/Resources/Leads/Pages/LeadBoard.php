@@ -2,40 +2,30 @@
 
 namespace App\Filament\Resources\Leads\Pages;
 
+use App\Filament\Resources\Leads\LeadFilters;
 use App\Filament\Resources\Leads\LeadResource;
 use App\Models\Lead;
 use App\Models\LeadStatus;
-use App\Models\Location;
-use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
+use Filament\Pages\Dashboard\Concerns\HasFiltersForm;
 use Filament\Resources\Pages\Page;
+use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection as EloquentCollection;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Gate;
-use Livewire\Attributes\Url;
 
 class LeadBoard extends Page
 {
+    use HasFiltersForm;
+
     protected static string $resource = LeadResource::class;
 
     protected static ?string $title = 'Lead board';
 
     protected string $view = 'filament.resources.leads.pages.lead-board';
-
-    #[Url]
-    public ?int $locationId = null;
-
-    public function mount(): void
-    {
-        $user = auth()->user();
-
-        if ($user instanceof User && ! $user->is_super_admin) {
-            $this->locationId = null;
-        }
-    }
 
     /**
      * @return array<Action>
@@ -52,6 +42,17 @@ class LeadBoard extends Page
                 ->icon(Heroicon::OutlinedPlus)
                 ->url(LeadResource::getUrl('create', isAbsolute: false)),
         ];
+    }
+
+    public function persistsFiltersInSession(): bool
+    {
+        return false;
+    }
+
+    public function filtersForm(Schema $schema): Schema
+    {
+        return $schema
+            ->components(LeadFilters::formComponents());
     }
 
     /**
@@ -86,28 +87,13 @@ class LeadBoard extends Page
     }
 
     /**
-     * @return Collection<int, Location>
-     */
-    public function getLocationsProperty(): Collection
-    {
-        return Location::query()
-            ->orderBy('name')
-            ->get();
-    }
-
-    /**
      * @return Builder<Lead>
      */
     protected function boardQuery(): Builder
     {
         $query = LeadResource::getEloquentQuery();
-        $user = auth()->user();
 
-        if ($user instanceof User && $user->is_super_admin && $this->locationId !== null) {
-            $query->where('location_id', $this->locationId);
-        }
-
-        return $query;
+        return LeadFilters::apply($query, $this->filters);
     }
 
     public function moveLead(int|string $leadId, int|string $statusId): void

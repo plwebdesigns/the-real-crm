@@ -114,29 +114,8 @@
             color: var(--gray-400);
         }
 
-        .lead-board-location {
+        .lead-board-filters {
             margin-bottom: 1rem;
-            max-width: 20rem;
-        }
-
-        .lead-board-location-label {
-            display: block;
-            margin-bottom: 0.25rem;
-            font-size: 0.875rem;
-            font-weight: 500;
-            color: var(--gray-950);
-        }
-
-        .lead-board-location-select {
-            display: block;
-            width: 100%;
-            border: none;
-            border-radius: 0.5rem;
-            background: var(--color-white, #fff);
-            padding: 0.5rem 0.75rem;
-            font-size: 0.875rem;
-            color: var(--gray-950);
-            box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gray-950) 10%, transparent);
         }
 
         .fi-sortable-ghost {
@@ -155,9 +134,7 @@
         }
 
         html.dark .lead-board-column-title,
-        .dark .lead-board-column-title,
-        html.dark .lead-board-location-label,
-        .dark .lead-board-location-label {
+        .dark .lead-board-column-title {
             color: var(--color-white, #fff);
         }
 
@@ -179,32 +156,11 @@
             background: color-mix(in srgb, var(--color-white, #fff) 10%, transparent);
             color: var(--gray-200);
         }
-
-        html.dark .lead-board-location-select,
-        .dark .lead-board-location-select {
-            background: color-mix(in srgb, var(--color-white, #fff) 5%, transparent);
-            color: var(--color-white, #fff);
-            box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-white, #fff) 20%, transparent);
-        }
     </style>
 
-    @if (auth()->user()?->is_super_admin)
-        <div class="lead-board-location">
-            <label for="lead-board-location" class="lead-board-location-label">
-                Location
-            </label>
-            <select
-                id="lead-board-location"
-                wire:model.live="locationId"
-                class="lead-board-location-select"
-            >
-                <option value="">All locations</option>
-                @foreach ($this->locations as $location)
-                    <option value="{{ $location->id }}">{{ $location->name }}</option>
-                @endforeach
-            </select>
-        </div>
-    @endif
+    <div class="lead-board-filters">
+        {{ $this->getFiltersForm() }}
+    </div>
 
     <div class="lead-board">
         @foreach ($this->statuses as $status)
