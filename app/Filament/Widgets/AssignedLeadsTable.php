@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Filament\Resources\Leads\LeadResource;
+use App\Filament\Resources\Leads\Tables\LeadsTable;
 use App\Models\Lead;
 use App\Models\User;
 use Filament\Actions\EditAction;
@@ -54,6 +55,7 @@ class AssignedLeadsTable extends TableWidget
             ->recordActions([
                 EditAction::make()
                     ->url(fn (Lead $record): string => LeadResource::getUrl('edit', ['record' => $record])),
+                LeadsTable::logActivityAction(),
             ]);
     }
 
