@@ -42,7 +42,25 @@ class SaleUser extends Pivot
 
     public static function netCommissionFor(mixed $grossCommission, mixed $percent): string
     {
-        return number_format(round(((float) $grossCommission) * ((float) $percent) / 100, 2), 2, '.', '');
+        return self::shareOf($grossCommission, $percent);
+    }
+
+    /**
+     * Agent's proportional share of a sale amount at their commission percent.
+     */
+    public static function shareOf(mixed $amount, mixed $percent): string
+    {
+        return number_format(round(((float) $amount) * ((float) $percent) / 100, 2), 2, '.', '');
+    }
+
+    public function grossCommissionShare(): string
+    {
+        return self::shareOf($this->sale?->gross_commission, $this->commission_percent);
+    }
+
+    public function brokerageFeeShare(): string
+    {
+        return self::shareOf($this->sale?->brokerage_fee, $this->commission_percent);
     }
 
     /**
