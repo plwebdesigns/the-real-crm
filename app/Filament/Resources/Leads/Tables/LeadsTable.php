@@ -2,18 +2,16 @@
 
 namespace App\Filament\Resources\Leads\Tables;
 
-use App\Enums\SaleType;
+use App\Filament\Resources\Leads\LeadFilters;
 use App\Filament\Resources\Leads\LeadResource;
 use App\Filament\Resources\Leads\Schemas\LeadActivityForm;
 use App\Models\Lead;
-use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
-use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -75,37 +73,7 @@ class LeadsTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->defaultSort('created_at', 'desc')
-            ->filters([
-                SelectFilter::make('type')
-                    ->options(SaleType::class),
-                SelectFilter::make('lead_status_id')
-                    ->label('Status')
-                    ->relationship('status', 'name'),
-                SelectFilter::make('lead_source_id')
-                    ->label('Source')
-                    ->relationship('source', 'name'),
-                SelectFilter::make('location_id')
-                    ->label('Location')
-                    ->relationship('office', 'name')
-                    ->searchable()
-                    ->preload()
-                    ->visible(fn (): bool => auth()->user()?->is_super_admin ?? false),
-                SelectFilter::make('agents')
-                    ->label('Agent')
-                    ->relationship(
-                        'agents',
-                        'name',
-                        function (Builder $query): Builder {
-                            $user = auth()->user();
-
-                            return $user instanceof User
-                                ? $query->visibleTo($user)
-                                : $query->whereRaw('0 = 1');
-                        },
-                    )
-                    ->searchable()
-                    ->preload(),
-            ])
+            ->filters(LeadFilters::tableFilters())
             ->recordActions([
                 EditAction::make(),
                 self::logActivityAction(),

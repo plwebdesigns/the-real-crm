@@ -5,6 +5,7 @@ namespace App\Filament\Resources\Leads;
 use App\Filament\Concerns\ScopesRecordsToLocation;
 use App\Filament\Resources\Leads\Pages\CreateLead;
 use App\Filament\Resources\Leads\Pages\EditLead;
+use App\Filament\Resources\Leads\Pages\LeadBoard;
 use App\Filament\Resources\Leads\Pages\ListLeads;
 use App\Filament\Resources\Leads\RelationManagers\ActivitiesRelationManager;
 use App\Filament\Resources\Leads\RelationManagers\DocumentsRelationManager;
@@ -59,6 +60,7 @@ class LeadResource extends Resource
     {
         return [
             'index' => ListLeads::route('/'),
+            'board' => LeadBoard::route('/board'),
             'create' => CreateLead::route('/create'),
             'edit' => EditLead::route('/{record}/edit'),
         ];
