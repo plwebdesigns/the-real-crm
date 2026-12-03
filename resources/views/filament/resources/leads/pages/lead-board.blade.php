@@ -1,13 +1,202 @@
 <x-filament-panels::page>
+    <style>
+        .lead-board {
+            display: flex;
+            gap: 1rem;
+            overflow-x: auto;
+            padding-bottom: 0.5rem;
+            align-items: stretch;
+        }
+
+        .lead-board-column {
+            display: flex;
+            flex-direction: column;
+            flex: 0 0 18rem;
+            width: 18rem;
+            border-radius: 0.75rem;
+            background: color-mix(in srgb, var(--gray-50) 100%, transparent);
+            box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gray-950) 5%, transparent);
+        }
+
+        .lead-board-column-header {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 0.5rem;
+            padding: 0.625rem 0.75rem;
+            border-bottom: 1px solid color-mix(in srgb, var(--gray-200) 100%, transparent);
+        }
+
+        .lead-board-column-title {
+            margin: 0;
+            font-size: 0.875rem;
+            font-weight: 600;
+            color: var(--gray-950);
+        }
+
+        .lead-board-column-count {
+            font-size: 0.75rem;
+            color: var(--gray-500);
+        }
+
+        .lead-board-column-body {
+            display: flex;
+            flex: 1 1 auto;
+            flex-direction: column;
+            gap: 0.5rem;
+            min-height: 10rem;
+            padding: 0.5rem;
+        }
+
+        .lead-board-card {
+            cursor: grab;
+            border-radius: 0.5rem;
+            background: var(--color-white, #fff);
+            padding: 0.75rem;
+            box-shadow:
+                0 1px 2px color-mix(in srgb, var(--gray-950) 6%, transparent),
+                inset 0 0 0 1px color-mix(in srgb, var(--gray-950) 5%, transparent);
+        }
+
+        .lead-board-card:active {
+            cursor: grabbing;
+        }
+
+        .lead-board-card-title {
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: var(--primary-600, var(--color-primary-600, #65a30d));
+            text-decoration: none;
+        }
+
+        .lead-board-card-title:hover {
+            text-decoration: underline;
+        }
+
+        .lead-board-card-meta {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 0.375rem;
+            margin-top: 0.5rem;
+            font-size: 0.75rem;
+            color: var(--gray-500);
+        }
+
+        .lead-board-card-badge {
+            border-radius: 0.375rem;
+            background: color-mix(in srgb, var(--gray-100) 100%, transparent);
+            padding: 0.125rem 0.375rem;
+            font-weight: 500;
+            color: var(--gray-700);
+        }
+
+        .lead-board-card-agents,
+        .lead-board-card-office {
+            margin: 0.5rem 0 0;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            white-space: nowrap;
+            font-size: 0.75rem;
+            color: var(--gray-500);
+        }
+
+        .lead-board-card-office {
+            margin-top: 0.25rem;
+            color: var(--gray-400);
+        }
+
+        .lead-board-empty {
+            margin: 0;
+            padding: 1.5rem 0.25rem;
+            text-align: center;
+            font-size: 0.75rem;
+            color: var(--gray-400);
+        }
+
+        .lead-board-location {
+            margin-bottom: 1rem;
+            max-width: 20rem;
+        }
+
+        .lead-board-location-label {
+            display: block;
+            margin-bottom: 0.25rem;
+            font-size: 0.875rem;
+            font-weight: 500;
+            color: var(--gray-950);
+        }
+
+        .lead-board-location-select {
+            display: block;
+            width: 100%;
+            border: none;
+            border-radius: 0.5rem;
+            background: var(--color-white, #fff);
+            padding: 0.5rem 0.75rem;
+            font-size: 0.875rem;
+            color: var(--gray-950);
+            box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gray-950) 10%, transparent);
+        }
+
+        .fi-sortable-ghost {
+            opacity: 0.55;
+        }
+
+        html.dark .lead-board-column,
+        .dark .lead-board-column {
+            background: color-mix(in srgb, var(--color-white, #fff) 5%, transparent);
+            box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-white, #fff) 10%, transparent);
+        }
+
+        html.dark .lead-board-column-header,
+        .dark .lead-board-column-header {
+            border-bottom-color: color-mix(in srgb, var(--color-white, #fff) 10%, transparent);
+        }
+
+        html.dark .lead-board-column-title,
+        .dark .lead-board-column-title,
+        html.dark .lead-board-location-label,
+        .dark .lead-board-location-label {
+            color: var(--color-white, #fff);
+        }
+
+        html.dark .lead-board-card,
+        .dark .lead-board-card {
+            background: var(--gray-900);
+            box-shadow:
+                0 1px 2px color-mix(in srgb, var(--color-black, #000) 35%, transparent),
+                inset 0 0 0 1px color-mix(in srgb, var(--color-white, #fff) 10%, transparent);
+        }
+
+        html.dark .lead-board-card-title,
+        .dark .lead-board-card-title {
+            color: var(--primary-400, var(--color-primary-400, #a3e635));
+        }
+
+        html.dark .lead-board-card-badge,
+        .dark .lead-board-card-badge {
+            background: color-mix(in srgb, var(--color-white, #fff) 10%, transparent);
+            color: var(--gray-200);
+        }
+
+        html.dark .lead-board-location-select,
+        .dark .lead-board-location-select {
+            background: color-mix(in srgb, var(--color-white, #fff) 5%, transparent);
+            color: var(--color-white, #fff);
+            box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--color-white, #fff) 20%, transparent);
+        }
+    </style>
+
     @if (auth()->user()?->is_super_admin)
-        <div class="mb-4 max-w-xs">
-            <label for="lead-board-location" class="fi-fo-field-label-label mb-1 block text-sm font-medium text-gray-950 dark:text-white">
+        <div class="lead-board-location">
+            <label for="lead-board-location" class="lead-board-location-label">
                 Location
             </label>
             <select
                 id="lead-board-location"
                 wire:model.live="locationId"
-                class="fi-select-input block w-full rounded-lg border-none bg-white px-3 py-2 text-sm text-gray-950 shadow-sm ring-1 ring-gray-950/10 outline-none dark:bg-white/5 dark:text-white dark:ring-white/20"
+                class="lead-board-location-select"
             >
                 <option value="">All locations</option>
                 @foreach ($this->locations as $location)
@@ -17,7 +206,7 @@
         </div>
     @endif
 
-    <div class="flex gap-4 overflow-x-auto pb-2">
+    <div class="lead-board">
         @foreach ($this->statuses as $status)
             @php
                 $leads = $this->leadsByStatus->get($status->id, collect());
@@ -25,14 +214,14 @@
 
             <section
                 wire:key="lead-board-status-{{ $status->id }}"
-                class="flex w-72 shrink-0 flex-col rounded-xl bg-gray-50 ring-1 ring-gray-950/5 dark:bg-white/5 dark:ring-white/10"
+                class="lead-board-column"
                 aria-label="{{ $status->name }} leads"
             >
-                <header class="flex items-center justify-between gap-2 border-b border-gray-200 px-3 py-2.5 dark:border-white/10">
-                    <h3 class="text-sm font-semibold text-gray-950 dark:text-white">
+                <header class="lead-board-column-header">
+                    <h3 class="lead-board-column-title">
                         {{ $status->name }}
                     </h3>
-                    <span class="text-xs text-gray-500 dark:text-gray-400">
+                    <span class="lead-board-column-count">
                         {{ $leads->count() }}
                     </span>
                 </header>
@@ -40,7 +229,7 @@
                 <div
                     wire:key="lead-board-column-{{ $status->id }}-{{ $leads->pluck('id')->join('-') }}"
                     data-status-id="{{ $status->id }}"
-                    class="flex min-h-40 flex-1 flex-col gap-2 p-2"
+                    class="lead-board-column-body"
                     x-data
                     x-init="
                         Sortable.create($el, {
@@ -68,17 +257,17 @@
                         <article
                             wire:key="lead-board-card-{{ $lead->id }}"
                             data-lead-id="{{ $lead->id }}"
-                            class="cursor-grab rounded-lg bg-white p-3 shadow-sm ring-1 ring-gray-950/5 active:cursor-grabbing dark:bg-gray-900 dark:ring-white/10"
+                            class="lead-board-card"
                         >
                             <a
                                 href="{{ $this->editUrl($lead) }}"
-                                class="text-sm font-medium text-primary-600 hover:underline dark:text-primary-400"
+                                class="lead-board-card-title"
                             >
                                 {{ $lead->full_name }}
                             </a>
 
-                            <div class="mt-2 flex flex-wrap items-center gap-1.5 text-xs text-gray-500 dark:text-gray-400">
-                                <span class="rounded-md bg-gray-100 px-1.5 py-0.5 font-medium text-gray-700 dark:bg-white/10 dark:text-gray-200">
+                            <div class="lead-board-card-meta">
+                                <span class="lead-board-card-badge">
                                     {{ $lead->type->getLabel() }}
                                 </span>
 
@@ -88,19 +277,19 @@
                             </div>
 
                             @if ($lead->agents->isNotEmpty())
-                                <p class="mt-2 truncate text-xs text-gray-500 dark:text-gray-400">
+                                <p class="lead-board-card-agents">
                                     {{ $lead->agents->pluck('name')->join(', ') }}
                                 </p>
                             @endif
 
                             @if (auth()->user()?->is_super_admin && $lead->office)
-                                <p class="mt-1 truncate text-xs text-gray-400 dark:text-gray-500">
+                                <p class="lead-board-card-office">
                                     {{ $lead->office->name }}
                                 </p>
                             @endif
                         </article>
                     @empty
-                        <p class="px-1 py-6 text-center text-xs text-gray-400 dark:text-gray-500">
+                        <p class="lead-board-empty">
                             No leads
                         </p>
                     @endforelse

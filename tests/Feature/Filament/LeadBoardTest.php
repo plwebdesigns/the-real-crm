@@ -33,6 +33,24 @@ class LeadBoardTest extends TestCase
             ->assertOk();
     }
 
+    public function test_board_renders_horizontal_column_markup(): void
+    {
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create();
+        LeadStatus::factory()->create(['name' => 'New', 'slug' => 'new']);
+        LeadStatus::factory()->create(['name' => 'Contacted', 'slug' => 'contacted']);
+
+        Livewire::actingAs($agent)
+            ->test(LeadBoard::class)
+            ->assertSeeHtml([
+                'class="lead-board"',
+                'class="lead-board-column"',
+                'class="lead-board-column-body"',
+                'display: flex',
+                'flex: 0 0 18rem',
+            ]);
+    }
+
     public function test_list_view_links_to_the_board(): void
     {
         $agent = User::factory()->create();
