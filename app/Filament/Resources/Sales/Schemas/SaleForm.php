@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Sales\Schemas;
 
+use App\Enums\UsState;
 use App\Models\Lead;
 use App\Models\Sale;
 use App\Models\SaleDocumentChecklistItem;
@@ -92,16 +93,17 @@ class SaleForm
                 TextInput::make('city')
                     ->required()
                     ->maxLength(255),
-                TextInput::make('state')
-                    ->required()
-                    ->length(2)
-                    ->maxLength(2),
+                Select::make('state')
+                    ->options(UsState::class)
+                    ->searchable()
+                    ->required(),
                 TextInput::make('postal_code')
                     ->required()
                     ->maxLength(10),
                 TextInput::make('price')
                     ->required()
                     ->numeric()
+                    ->minValue(0.01)
                     ->prefix('$')
                     ->live(onBlur: true)
                     ->afterStateUpdated(function (Set $set, Get $get): void {
@@ -286,8 +288,21 @@ class SaleForm
 
     private static function updateCalculatedCommissions(Set $set, Get $get): void
     {
+        $price = $get('price');
+
+        if (! is_numeric($price) || (float) $price <= 0) {
+            $set('gross_commission', null);
+            $set('brokerage_fee', null);
+
+            foreach (array_keys($get('agentAssignments') ?? []) as $key) {
+                $set("agentAssignments.{$key}.net_commission", null);
+            }
+
+            return;
+        }
+
         $grossCommission = Sale::grossCommissionFor(
-            $get('price'),
+            $price,
             $get('commission_percentage'),
         );
         $brokerageFee = Sale::brokerageFeeFor($grossCommission);

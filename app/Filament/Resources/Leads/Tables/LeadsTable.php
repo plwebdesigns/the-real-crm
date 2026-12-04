@@ -43,6 +43,7 @@ class LeadsTable
                     ->sortable(),
                 TextColumn::make('latestActivity.happened_at')
                     ->label('Last touched')
+                    ->getStateUsing(fn (Lead $record): mixed => $record->lastTouchedAt())
                     ->dateTime()
                     ->sortable(query: function (Builder $query, string $direction): Builder {
                         return $query->orderByLastTouched($direction);

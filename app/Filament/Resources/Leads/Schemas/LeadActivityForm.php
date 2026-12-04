@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Leads\Schemas;
 
 use App\Enums\LeadActivityType;
+use App\Support\FreeText;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
@@ -26,7 +27,8 @@ class LeadActivityForm
                 ->required(),
             Textarea::make('body')
                 ->required()
-                ->rows(4),
+                ->rows(4)
+                ->maxLength(FreeText::MAX_LENGTH),
             DateTimePicker::make('happened_at')
                 ->required()
                 ->default(now()),

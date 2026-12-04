@@ -60,8 +60,15 @@ class Leaderboard extends Dashboard
      */
     public function getWidgets(): array
     {
+        $current = LeaderboardPeriod::current();
+
         return collect(LeaderboardPeriod::cases())
             ->filter(fn (LeaderboardPeriod $period): bool => $period->hasStarted())
+            ->sortBy(fn (LeaderboardPeriod $period): int => match (true) {
+                $period === $current => 0,
+                $period === LeaderboardPeriod::YearToDate => 2,
+                default => 1,
+            })
             ->map(fn (LeaderboardPeriod $period): WidgetConfiguration => LeaderboardTable::make([
                 'period' => $period,
             ]))

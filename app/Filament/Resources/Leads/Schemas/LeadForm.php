@@ -4,12 +4,14 @@ namespace App\Filament\Resources\Leads\Schemas;
 
 use App\Enums\SaleType;
 use App\Models\User;
+use App\Support\FreeText;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Grid;
 use Filament\Schemas\Components\Utilities\Get;
+use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -54,31 +56,18 @@ class LeadForm
                     ->preload()
                     ->required()
                     ->live()
+                    ->afterStateUpdated(fn (Set $set): mixed => $set('agents', []))
                     ->visible(fn (): bool => auth()->user()?->is_super_admin ?? false),
                 Select::make('agents')
                     ->relationship(
                         'agents',
                         'name',
-                        function (Builder $query, Get $get): Builder {
-                            $user = auth()->user();
-
-                            if (! $user instanceof User) {
-                                return $query->whereRaw('0 = 1');
-                            }
-
-                            $locationId = $user->is_super_admin
-                                ? $get('location_id')
-                                : $user->location_id;
-
-                            return $query->atLocation(
-                                is_numeric($locationId) ? (int) $locationId : null,
-                            );
-                        },
+                        fn (Builder $query, Get $get): Builder => self::agentOptions($query, $get('location_id')),
                     )
                     ->multiple()
                     ->searchable()
                     ->preload()
-                    ->default(fn (): array => array_filter([auth()->id()])),
+                    ->default(fn (): array => self::defaultAgentIds()),
                 TextInput::make('location')
                     ->label('Property location')
                     ->maxLength(255),
@@ -100,7 +89,53 @@ class LeadForm
                     ]),
                 Textarea::make('notes')
                     ->helperText('A short summary. Log calls, emails, and meetings in Activities.')
-                    ->rows(4),
+                    ->rows(4)
+                    ->maxLength(FreeText::MAX_LENGTH),
             ]);
+    }
+
+    /**
+     * Agents the signed-in user may assign. Office users stay in their
+     * office. A super admin follows the selected location, or every office
+     * until one is chosen.
+     *
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    private static function agentOptions(Builder $query, mixed $selectedLocationId): Builder
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return $query->whereRaw('0 = 1');
+        }
+
+        if (! $user->is_super_admin) {
+            return $query->atLocation($user->location_id);
+        }
+
+        if (is_numeric($selectedLocationId)) {
+            return $query->atLocation((int) $selectedLocationId);
+        }
+
+        return $query->whereNotNull($query->qualifyColumn('location_id'));
+    }
+
+    /**
+     * @return list<int>
+     */
+    private static function defaultAgentIds(): array
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User || $user->is_super_admin) {
+            return [];
+        }
+
+        $isOption = self::agentOptions(User::query(), null)
+            ->whereKey($user->id)
+            ->exists();
+
+        return $isOption ? [$user->id] : [];
     }
 }

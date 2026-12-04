@@ -433,6 +433,54 @@ class SaleResourceTest extends TestCase
         ]);
     }
 
+    public function test_sale_rejects_an_unknown_state(): void
+    {
+        [$agent, $lead, $assignedAgent] = $this->saleFormActors();
+        $status = SaleStatus::factory()->create();
+
+        Livewire::actingAs($agent)
+            ->test(CreateSale::class)
+            ->fillForm($this->validSaleForm($lead, $status, $assignedAgent, [
+                'state' => 'ZZ',
+            ]))
+            ->call('create')
+            ->assertHasFormErrors(['state']);
+
+        $this->assertDatabaseMissing(Sale::class, [
+            'street_address' => '123 Main St',
+        ]);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function nonPositivePrices(): array
+    {
+        return [
+            'negative' => ['-5000'],
+            'zero' => ['0'],
+        ];
+    }
+
+    #[DataProvider('nonPositivePrices')]
+    public function test_sale_rejects_a_price_that_is_not_positive(string $price): void
+    {
+        [$agent, $lead, $assignedAgent] = $this->saleFormActors();
+        $status = SaleStatus::factory()->create();
+
+        Livewire::actingAs($agent)
+            ->test(CreateSale::class)
+            ->fillForm($this->validSaleForm($lead, $status, $assignedAgent, [
+                'price' => $price,
+            ]))
+            ->call('create')
+            ->assertHasFormErrors(['price' => 'min']);
+
+        $this->assertDatabaseMissing(Sale::class, [
+            'street_address' => '123 Main St',
+        ]);
+    }
+
     public function test_sale_rejects_agent_splits_that_do_not_total_one_hundred(): void
     {
         $location = Location::factory()->create();

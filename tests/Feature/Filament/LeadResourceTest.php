@@ -16,6 +16,8 @@ use App\Models\Location;
 use App\Models\Sale;
 use App\Models\SaleStatus;
 use App\Models\User;
+use App\Support\FreeText;
+use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -360,6 +362,151 @@ class LeadResourceTest extends TestCase
             ]);
     }
 
+    public function test_super_admin_creates_a_lead_without_a_prefilled_agent(): void
+    {
+        $downtown = Location::factory()->create(['name' => 'Downtown']);
+        $westside = Location::factory()->create(['name' => 'Westside']);
+        $admin = User::factory()->superAdmin()->create();
+        $downtownAgent = User::factory()->for($downtown)->create(['name' => 'Dana Agent']);
+        $westsideAgent = User::factory()->for($westside)->create(['name' => 'Wes Agent']);
+        $status = LeadStatus::factory()->create();
+        $source = LeadSource::factory()->create();
+
+        $component = Livewire::actingAs($admin)
+            ->test(CreateLead::class)
+            ->assertFormSet([
+                'agents' => [],
+            ]);
+
+        $openOptions = $this->agentOptionNames($component->instance());
+
+        $this->assertContains('Dana Agent', $openOptions);
+        $this->assertContains('Wes Agent', $openOptions);
+        $this->assertNotContains($admin->name, $openOptions);
+
+        $component
+            ->fillForm([
+                'location_id' => $downtown->id,
+            ]);
+
+        $downtownOptions = $this->agentOptionNames($component->instance());
+
+        $this->assertSame(['Dana Agent'], array_values($downtownOptions));
+
+        $component
+            ->fillForm([
+                'first_name' => 'Ada',
+                'last_name' => 'Lovelace',
+                'type' => SaleType::Buyer,
+                'lead_status_id' => $status->id,
+                'lead_source_id' => $source->id,
+                'location_id' => $downtown->id,
+                'agents' => [$downtownAgent->id],
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $lead = Lead::query()->where('first_name', 'Ada')->first();
+
+        $this->assertNotNull($lead);
+        $this->assertSame($downtown->id, $lead->location_id);
+        $this->assertTrue($lead->agents->contains($downtownAgent));
+        $this->assertFalse($lead->agents->contains($admin));
+        $this->assertFalse($lead->agents->contains($westsideAgent));
+    }
+
+    public function test_super_admin_cannot_assign_an_agent_from_another_office(): void
+    {
+        $downtown = Location::factory()->create();
+        $westside = Location::factory()->create();
+        $admin = User::factory()->superAdmin()->create();
+        $westsideAgent = User::factory()->for($westside)->create();
+        $status = LeadStatus::factory()->create();
+        $source = LeadSource::factory()->create();
+
+        Livewire::actingAs($admin)
+            ->test(CreateLead::class)
+            ->fillForm([
+                'first_name' => 'Ada',
+                'last_name' => 'Lovelace',
+                'type' => SaleType::Buyer,
+                'lead_status_id' => $status->id,
+                'lead_source_id' => $source->id,
+                'location_id' => $downtown->id,
+                'agents' => [$westsideAgent->id],
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['agents.0' => 'in']);
+
+        $this->assertDatabaseMissing(Lead::class, [
+            'first_name' => 'Ada',
+            'last_name' => 'Lovelace',
+        ]);
+    }
+
+    public function test_agent_cannot_assign_an_agent_from_another_office(): void
+    {
+        $agent = User::factory()->create();
+        $otherOfficeAgent = User::factory()->create();
+        $status = LeadStatus::factory()->create();
+        $source = LeadSource::factory()->create();
+
+        Livewire::actingAs($agent)
+            ->test(CreateLead::class)
+            ->fillForm([
+                'first_name' => 'Ada',
+                'last_name' => 'Lovelace',
+                'type' => SaleType::Buyer,
+                'lead_status_id' => $status->id,
+                'lead_source_id' => $source->id,
+                'agents' => [$otherOfficeAgent->id],
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['agents.0' => 'in']);
+
+        $this->assertDatabaseMissing(Lead::class, [
+            'first_name' => 'Ada',
+            'last_name' => 'Lovelace',
+        ]);
+    }
+
+    public function test_lead_notes_accept_two_thousand_characters(): void
+    {
+        $agent = User::factory()->create();
+        $lead = Lead::factory()->recycle($agent->location)->create([
+            'notes' => 'Short note.',
+        ]);
+        $notes = str_repeat('a', 2000);
+
+        Livewire::actingAs($agent)
+            ->test(EditLead::class, ['record' => $lead->getRouteKey()])
+            ->fillForm([
+                'notes' => $notes,
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame($notes, $lead->fresh()->notes);
+    }
+
+    public function test_lead_notes_reject_text_past_the_maximum_length(): void
+    {
+        $agent = User::factory()->create();
+        $lead = Lead::factory()->recycle($agent->location)->create([
+            'notes' => 'Short note.',
+        ]);
+
+        Livewire::actingAs($agent)
+            ->test(EditLead::class, ['record' => $lead->getRouteKey()])
+            ->fillForm([
+                'notes' => str_repeat('a', FreeText::MAX_LENGTH + 1),
+            ])
+            ->call('save')
+            ->assertHasFormErrors(['notes' => 'max']);
+
+        $this->assertSame('Short note.', $lead->fresh()->notes);
+    }
+
     public function test_edit_page_links_to_create_related_lead(): void
     {
         $location = Location::factory()->create();
@@ -376,5 +523,17 @@ class LeadResourceTest extends TestCase
         $lead->agents()->attach($agent);
 
         return $lead;
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function agentOptionNames(CreateLead $page): array
+    {
+        $agents = $page->getSchema('form')?->getComponent('agents');
+
+        $this->assertInstanceOf(Select::class, $agents);
+
+        return array_values($agents->getOptionsFromRelationship() ?? []);
     }
 }
