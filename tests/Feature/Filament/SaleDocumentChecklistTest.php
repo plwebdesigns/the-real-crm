@@ -132,6 +132,46 @@ class SaleDocumentChecklistTest extends TestCase
         $this->assertSame('999 Checklist Ave', $sale->street_address);
     }
 
+    public function test_editing_a_closed_sale_without_changing_status_saves(): void
+    {
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create();
+        $closedStatus = SaleStatus::factory()->create([
+            'name' => 'Closed',
+            'slug' => 'closed',
+        ]);
+        SaleDocumentChecklistItem::factory()->for($closedStatus, 'status')->required()->create([
+            'name' => 'Purchase Contract',
+            'slug' => 'contract',
+        ]);
+        SaleDocumentChecklistItem::factory()->for($closedStatus, 'status')->required()->create([
+            'name' => 'Disclosures',
+            'slug' => 'disclosures',
+        ]);
+        $sale = $this->assignAgent(
+            Sale::factory()->withoutAgents()->recycle($location)->create([
+                'sale_status_id' => $closedStatus->id,
+                'closed_at' => '2026-03-01',
+            ]),
+            $agent,
+        );
+
+        Livewire::actingAs($agent)
+            ->test(EditSale::class, ['record' => $sale->getRouteKey()])
+            ->fillForm([
+                'sale_status_id' => $closedStatus->id,
+                'street_address' => '500 Unchanged Status Rd',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $sale->refresh();
+
+        $this->assertSame('500 Unchanged Status Rd', $sale->street_address);
+        $this->assertSame($closedStatus->id, $sale->sale_status_id);
+        $this->assertSame('2026-03-01', $sale->closed_at?->toDateString());
+    }
+
     public function test_creating_a_closed_sale_requires_checklist_documents_when_templates_exist(): void
     {
         [$agent, $lead, $assignedAgent] = $this->saleFormActors();

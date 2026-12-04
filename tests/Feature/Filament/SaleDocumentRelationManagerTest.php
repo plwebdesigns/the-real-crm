@@ -7,10 +7,12 @@ use App\Filament\Resources\Sales\RelationManagers\DocumentsRelationManager;
 use App\Models\Location;
 use App\Models\Sale;
 use App\Models\SaleDocument;
+use App\Models\SaleDocumentChecklistItem;
 use App\Models\SaleUser;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -189,6 +191,58 @@ class SaleDocumentRelationManagerTest extends TestCase
 
         Storage::disk('local')->assertMissing($path);
         $this->assertModelMissing($document);
+    }
+
+    public function test_document_table_loads_checklist_labels_once(): void
+    {
+        Storage::fake('local');
+
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create();
+        $sale = $this->assignAgent(
+            Sale::factory()->withoutAgents()->recycle($location)->create(),
+            $agent,
+        );
+        SaleDocumentChecklistItem::factory()->create([
+            'name' => 'Purchase Contract',
+            'slug' => 'contract',
+        ]);
+        SaleDocumentChecklistItem::factory()->create([
+            'name' => 'Disclosures',
+            'slug' => 'disclosures',
+        ]);
+        $documents = [];
+
+        foreach (['contract', 'disclosures', 'contract'] as $index => $slug) {
+            $path = 'sale-documents/'.$sale->id.'/'.$slug.'-'.$index.'.pdf';
+            Storage::disk('local')->put($path, '%PDF-1.4');
+            $documents[] = SaleDocument::factory()->for($sale)->for($agent)->create([
+                'checklist_item_slug' => $slug,
+                'path' => $path,
+                'original_name' => $slug.'.pdf',
+                'mime_type' => 'application/pdf',
+                'size' => 8,
+            ]);
+        }
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        Livewire::actingAs($agent)
+            ->test(DocumentsRelationManager::class, [
+                'ownerRecord' => $sale,
+                'pageClass' => EditSale::class,
+            ])
+            ->assertCanSeeTableRecords($documents)
+            ->assertCountTableRecords(3)
+            ->assertSee('Purchase Contract')
+            ->assertSee('Disclosures');
+
+        $checklistQueries = collect(DB::getQueryLog())
+            ->filter(fn (array $query): bool => str_contains($query['query'], 'sale_document_checklist_items'))
+            ->count();
+
+        $this->assertSame(1, $checklistQueries);
     }
 
     public function test_agent_cannot_open_documents_for_another_agents_sale(): void

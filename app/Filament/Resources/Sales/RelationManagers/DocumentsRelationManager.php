@@ -54,7 +54,7 @@ class DocumentsRelationManager extends RelationManager
             ->components([
                 Select::make('checklist_item_slug')
                     ->label('Checklist item')
-                    ->options(fn (): array => app(SaleDocumentChecklist::class)->slugOptions())
+                    ->options(fn (): array => $this->checklistLabels())
                     ->searchable()
                     ->nullable()
                     ->helperText('Optional. Tag this upload so it counts toward the deal checklist.'),
@@ -75,6 +75,8 @@ class DocumentsRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
+        $checklistLabels = $this->checklistLabels();
+
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('user'))
             ->columns([
@@ -84,12 +86,12 @@ class DocumentsRelationManager extends RelationManager
                     ->openUrlInNewTab(),
                 TextColumn::make('checklist_item_slug')
                     ->label('Checklist')
-                    ->formatStateUsing(function (?string $state): string {
+                    ->formatStateUsing(function (?string $state) use ($checklistLabels): string {
                         if (! filled($state)) {
                             return '—';
                         }
 
-                        return app(SaleDocumentChecklist::class)->slugOptions()[$state] ?? $state;
+                        return $checklistLabels[$state] ?? $state;
                     }),
                 TextColumn::make('mime_type')
                     ->label('Type')
@@ -128,6 +130,16 @@ class DocumentsRelationManager extends RelationManager
     protected function getDeleteAuthorizationResponse(Model $record): Response
     {
         return $this->saleUpdateResponse() ?? parent::getDeleteAuthorizationResponse($record);
+    }
+
+    /**
+     * Checklist labels keyed by slug, resolved once for this request.
+     *
+     * @return array<string, string>
+     */
+    private function checklistLabels(): array
+    {
+        return app(SaleDocumentChecklist::class)->slugOptions();
     }
 
     private function saleUpdateResponse(): ?Response

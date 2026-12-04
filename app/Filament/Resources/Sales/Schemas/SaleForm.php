@@ -4,6 +4,7 @@ namespace App\Filament\Resources\Sales\Schemas;
 
 use App\Models\Lead;
 use App\Models\Sale;
+use App\Models\SaleDocumentChecklistItem;
 use App\Models\SaleStatus;
 use App\Models\SaleUser;
 use App\Models\User;
@@ -18,6 +19,7 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 use Illuminate\Support\HtmlString;
 
 class SaleForm
@@ -67,6 +69,11 @@ class SaleForm
                         return function (string $attribute, mixed $value, Closure $fail) use ($component): void {
                             $record = $component->getRecord();
                             $sale = $record instanceof Sale ? $record : new Sale;
+
+                            if (self::statusIsUnchanged($sale, $value)) {
+                                return;
+                            }
+
                             $message = app(SaleDocumentChecklist::class)->validationMessage($sale, $value);
 
                             if (is_string($message)) {
@@ -220,13 +227,22 @@ class SaleForm
             ->exists();
     }
 
+    private static function statusIsUnchanged(Sale $sale, mixed $statusId): bool
+    {
+        if (! $sale->exists) {
+            return false;
+        }
+
+        $originalStatusId = $sale->getOriginal('sale_status_id');
+
+        return is_numeric($originalStatusId)
+            && is_numeric($statusId)
+            && (int) $originalStatusId === (int) $statusId;
+    }
+
     private static function checklistHeading(Get $get, ?Sale $record): string
     {
-        $checklist = app(SaleDocumentChecklist::class);
-        $sale = $record instanceof Sale ? $record : new Sale;
-        $statusId = $get('sale_status_id');
-
-        if ($checklist->missingRequired($sale, $statusId)->isNotEmpty()) {
+        if (self::checklistState($get, $record)['missingRequired']->isNotEmpty()) {
             return 'Required documents missing';
         }
 
@@ -235,9 +251,7 @@ class SaleForm
 
     private static function checklistDescription(Get $get, ?Sale $record): HtmlString|string
     {
-        $checklist = app(SaleDocumentChecklist::class);
-        $sale = $record instanceof Sale ? $record : new Sale;
-        $lines = $checklist->summaryLines($sale, $get('sale_status_id'));
+        $lines = self::checklistState($get, $record)['lines'];
 
         if ($lines === []) {
             return '';
@@ -254,12 +268,20 @@ class SaleForm
 
     private static function checklistHasGaps(Get $get, ?Sale $record): bool
     {
-        $checklist = app(SaleDocumentChecklist::class);
-        $sale = $record instanceof Sale ? $record : new Sale;
-        $statusId = $get('sale_status_id');
+        $state = self::checklistState($get, $record);
 
-        return $checklist->missingRequired($sale, $statusId)->isNotEmpty()
-            || $checklist->missingOptional($sale, $statusId)->isNotEmpty();
+        return $state['missingRequired']->isNotEmpty()
+            || $state['missingOptional']->isNotEmpty();
+    }
+
+    /**
+     * @return array{missingRequired: Collection<int, SaleDocumentChecklistItem>, missingOptional: Collection<int, SaleDocumentChecklistItem>, lines: list<string>}
+     */
+    private static function checklistState(Get $get, ?Sale $record): array
+    {
+        $sale = $record instanceof Sale ? $record : new Sale;
+
+        return app(SaleDocumentChecklist::class)->gaps($sale, $get('sale_status_id'));
     }
 
     private static function updateCalculatedCommissions(Set $set, Get $get): void

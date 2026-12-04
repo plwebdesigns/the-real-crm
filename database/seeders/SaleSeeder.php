@@ -4,6 +4,8 @@ namespace Database\Seeders;
 
 use App\Models\Lead;
 use App\Models\Sale;
+use App\Models\SaleDocument;
+use App\Models\SaleDocumentChecklistItem;
 use App\Models\SaleStatus;
 use App\Models\SaleUser;
 use App\Models\User;
@@ -11,6 +13,8 @@ use Carbon\CarbonInterface;
 use Illuminate\Database\Eloquent\Collection;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Storage;
+use RuntimeException;
 
 class SaleSeeder extends Seeder
 {
@@ -18,7 +22,22 @@ class SaleSeeder extends Seeder
 
     private const int SLIPPED_PIPELINE_COUNT = 2;
 
+    /**
+     * Pending deals left without recommended uploads so the checklist callout
+     * is visible. Every other pending sale, and every closed sale, is complete.
+     */
+    private const int PENDING_SALES_WITHOUT_RECOMMENDED_DOCUMENTS = 3;
+
+    private const string PLACEHOLDER_PDF = "%PDF-1.4\n%%EOF\n";
+
     private int $pendingSaleCount = 0;
+
+    private int $pendingSalesWithoutDocuments = 0;
+
+    /**
+     * @var \Illuminate\Support\Collection<int, \Illuminate\Support\Collection<int, SaleDocumentChecklistItem>>|null
+     */
+    private ?\Illuminate\Support\Collection $checklistItemsByStatus = null;
 
     /** @var list<string>|null */
     private ?array $expectedCloseDates = null;
@@ -128,6 +147,83 @@ class SaleSeeder extends Seeder
                 100,
             ),
         ]);
+
+        $this->seedChecklistDocuments($sale, $user, $clock);
+    }
+
+    private function seedChecklistDocuments(Sale $sale, User $user, SeedClock $clock): void
+    {
+        $items = $this->checklistItemsFor($sale);
+
+        if ($items->isEmpty()) {
+            return;
+        }
+
+        if ($sale->status?->slug === 'pending') {
+            if ($this->pendingSalesWithoutDocuments < self::PENDING_SALES_WITHOUT_RECOMMENDED_DOCUMENTS) {
+                $this->pendingSalesWithoutDocuments++;
+
+                return;
+            }
+        }
+
+        if (! $sale->created_at instanceof CarbonInterface) {
+            return;
+        }
+
+        $recordedAt = $clock->at($sale->created_at);
+
+        foreach ($items as $item) {
+            $this->seedPlaceholderDocument($sale, $user, $item, $recordedAt);
+        }
+    }
+
+    /**
+     * @return \Illuminate\Support\Collection<int, SaleDocumentChecklistItem>
+     */
+    private function checklistItemsFor(Sale $sale): \Illuminate\Support\Collection
+    {
+        $this->checklistItemsByStatus ??= SaleDocumentChecklistItem::query()
+            ->orderBy('sort_order')
+            ->orderBy('name')
+            ->get()
+            ->groupBy(fn (SaleDocumentChecklistItem $item): int => (int) $item->sale_status_id);
+
+        /** @var \Illuminate\Support\Collection<int, SaleDocumentChecklistItem> $items */
+        $items = $this->checklistItemsByStatus->get((int) $sale->sale_status_id, collect());
+
+        return $items;
+    }
+
+    private function seedPlaceholderDocument(Sale $sale, User $user, SaleDocumentChecklistItem $item, CarbonInterface $recordedAt): void
+    {
+        $disk = $this->saleDocumentDisk();
+        $path = 'sale-documents/'.$sale->getKey().'/'.$item->slug.'.pdf';
+
+        if (Storage::disk($disk)->put($path, self::PLACEHOLDER_PDF) !== true) {
+            throw new RuntimeException("Unable to seed sale document [{$path}] on the [{$disk}] disk.");
+        }
+
+        SaleDocument::factory()->for($sale)->for($user)->create([
+            'checklist_item_slug' => $item->slug,
+            'disk' => $disk,
+            'path' => $path,
+            'original_name' => $item->name.'.pdf',
+            'mime_type' => 'application/pdf',
+            'size' => strlen(self::PLACEHOLDER_PDF),
+            'created_at' => $recordedAt,
+            'updated_at' => $recordedAt,
+        ]);
+    }
+
+    /**
+     * Same disk the sale document model stores uploads on.
+     */
+    private function saleDocumentDisk(): string
+    {
+        $disk = (new SaleDocument)->getAttribute('disk');
+
+        return is_string($disk) && $disk !== '' ? $disk : 'local';
     }
 
     /**
