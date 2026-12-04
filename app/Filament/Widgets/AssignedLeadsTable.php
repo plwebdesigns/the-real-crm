@@ -16,14 +16,19 @@ class AssignedLeadsTable extends TableWidget
 {
     protected static ?int $sort = 3;
 
+    protected static bool $isLazy = false;
+
     protected int|string|array $columnSpan = 'full';
 
     protected ?string $pollingInterval = null;
 
+    public bool $onlyStale = false;
+
     public function table(Table $table): Table
     {
         return $table
-            ->heading('My leads')
+            ->heading($this->onlyStale ? 'Stale leads' : 'My leads')
+            ->description($this->onlyStale ? 'Working leads with no activity in 14 days' : null)
             ->query($this->assignedLeadsQuery())
             ->columns([
                 TextColumn::make('last_name')
@@ -44,14 +49,20 @@ class AssignedLeadsTable extends TableWidget
                     }),
                 TextColumn::make('source.name')
                     ->label('Source')
-                    ->sortable(),
+                    ->sortable()
+                    ->visibleFrom($this->onlyStale ? 'md' : null),
                 TextColumn::make('location')
-                    ->toggleable(),
+                    ->toggleable()
+                    ->visibleFrom($this->onlyStale ? 'md' : null),
                 TextColumn::make('created_at')
                     ->dateTime()
-                    ->sortable(),
+                    ->sortable()
+                    ->visibleFrom($this->onlyStale ? 'md' : null),
             ])
-            ->defaultSort('created_at', 'desc')
+            ->defaultSort(
+                $this->onlyStale ? 'latestActivity.happened_at' : 'created_at',
+                $this->onlyStale ? 'asc' : 'desc',
+            )
             ->recordActions([
                 EditAction::make()
                     ->url(fn (Lead $record): string => LeadResource::getUrl('edit', ['record' => $record])),
@@ -67,14 +78,23 @@ class AssignedLeadsTable extends TableWidget
         $user = auth()->user();
 
         $query = Lead::query()
-            ->with(['status', 'source', 'latestActivity'])
-            ->latest('created_at')
-            ->orderByDesc('id');
+            ->with(['status', 'source', 'latestActivity']);
 
         if (! $user instanceof User) {
             return $query->whereRaw('0 = 1');
         }
 
-        return $query->assignedTo($user);
+        $query->assignedTo($user);
+
+        if ($this->onlyStale) {
+            return $query
+                ->staleWorking()
+                ->orderByLastTouched('asc')
+                ->orderBy('id');
+        }
+
+        return $query
+            ->latest('created_at')
+            ->orderByDesc('id');
     }
 }

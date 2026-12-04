@@ -15,14 +15,19 @@ class MyTasksTable extends TableWidget
 {
     protected static ?int $sort = 4;
 
+    protected static bool $isLazy = false;
+
     protected int|string|array $columnSpan = 'full';
 
     protected ?string $pollingInterval = null;
 
+    public bool $dueThroughToday = false;
+
     public function table(Table $table): Table
     {
         return $table
-            ->heading('My tasks')
+            ->heading($this->dueThroughToday ? 'Due today' : 'My tasks')
+            ->description($this->dueThroughToday ? 'Open tasks due today or overdue' : null)
             ->query($this->openTasksQuery())
             ->columns([
                 TextColumn::make('due_at')
@@ -38,7 +43,7 @@ class MyTasksTable extends TableWidget
                         fn (?string $state, Task $record): string => $record->lead?->full_name ?? '',
                     ),
                 TextColumn::make('notes')
-                    ->limit(80)
+                    ->limit($this->dueThroughToday ? 48 : 80)
                     ->wrap(),
             ])
             ->defaultSort('due_at')
@@ -61,9 +66,15 @@ class MyTasksTable extends TableWidget
             return $query->whereRaw('0 = 1');
         }
 
-        return $query
+        $query = $query
             ->visibleTo($user)
             ->assignedTo($user)
             ->open();
+
+        if ($this->dueThroughToday) {
+            $query->dueThrough(now()->endOfDay());
+        }
+
+        return $query;
     }
 }
