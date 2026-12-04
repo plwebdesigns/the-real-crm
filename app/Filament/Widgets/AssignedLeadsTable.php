@@ -43,6 +43,7 @@ class AssignedLeadsTable extends TableWidget
                     ->sortable(),
                 TextColumn::make('latestActivity.happened_at')
                     ->label('Last touched')
+                    ->getStateUsing(fn (Lead $record): mixed => $record->lastTouchedAt())
                     ->dateTime()
                     ->sortable(query: function (Builder $query, string $direction): Builder {
                         return $query->orderByLastTouched($direction);
@@ -52,6 +53,7 @@ class AssignedLeadsTable extends TableWidget
                     ->sortable()
                     ->visibleFrom($this->onlyStale ? 'md' : null),
                 TextColumn::make('location')
+                    ->label('Property location')
                     ->toggleable()
                     ->visibleFrom($this->onlyStale ? 'md' : null),
                 TextColumn::make('created_at')

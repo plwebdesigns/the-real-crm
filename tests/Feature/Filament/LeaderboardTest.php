@@ -44,6 +44,29 @@ class LeaderboardTest extends TestCase
             ->assertSee('--col-span-lg: 1 / -1', false);
     }
 
+    public function test_leaderboard_opens_on_the_current_quarter(): void
+    {
+        $this->travelTo('2026-12-04 12:00:00');
+
+        $agent = User::factory()->create();
+
+        $html = $this->actingAs($agent)
+            ->get(Leaderboard::getUrl(isAbsolute: false))
+            ->assertOk()
+            ->assertSee('Q4 2026')
+            ->assertSee('Oct 1 – Dec 4, 2026')
+            ->assertSee('Q1 2026')
+            ->assertSee('Year to date')
+            ->getContent();
+
+        $currentQuarter = strpos($html, 'Q4 2026');
+        $firstQuarter = strpos($html, 'Q1 2026');
+
+        $this->assertNotFalse($currentQuarter);
+        $this->assertNotFalse($firstQuarter);
+        $this->assertLessThan($firstQuarter, $currentQuarter);
+    }
+
     public function test_location_admin_can_view_the_leaderboard_without_a_location_filter(): void
     {
         $miami = Location::factory()->create(['name' => 'Miami Office']);

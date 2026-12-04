@@ -6,6 +6,7 @@ use App\Enums\TaskType;
 use App\Models\Lead;
 use App\Models\Sale;
 use App\Models\User;
+use App\Support\FreeText;
 use Closure;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
@@ -98,7 +99,8 @@ class TaskForm
                     ->seconds(false)
                     ->required(),
                 Textarea::make('notes')
-                    ->rows(4),
+                    ->rows(4)
+                    ->maxLength(FreeText::MAX_LENGTH),
             ]);
     }
 

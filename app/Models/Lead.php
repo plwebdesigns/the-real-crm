@@ -141,6 +141,21 @@ class Lead extends Model
     }
 
     /**
+     * When the lead was last worked. A lead with no activity was last
+     * touched when it was created.
+     */
+    public function lastTouchedAt(): ?CarbonInterface
+    {
+        $happenedAt = $this->latestActivity?->happened_at;
+
+        if ($happenedAt instanceof CarbonInterface) {
+            return $happenedAt;
+        }
+
+        return $this->created_at;
+    }
+
+    /**
      * @return BelongsToMany<User, $this>
      */
     public function agents(): BelongsToMany

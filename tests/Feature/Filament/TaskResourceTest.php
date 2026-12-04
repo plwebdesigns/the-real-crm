@@ -13,6 +13,7 @@ use App\Models\Location;
 use App\Models\Sale;
 use App\Models\Task;
 use App\Models\User;
+use App\Support\FreeText;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -94,6 +95,26 @@ class TaskResourceTest extends TestCase
             'type' => TaskType::Text,
             'notes' => 'Send the listing link.',
         ]);
+    }
+
+    public function test_task_notes_reject_text_past_the_maximum_length(): void
+    {
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create();
+        $lead = Lead::factory()->recycle($location)->create();
+
+        Livewire::actingAs($agent)
+            ->test(CreateTask::class)
+            ->fillForm([
+                'lead_id' => $lead->id,
+                'type' => TaskType::Text,
+                'due_at' => '2026-10-20 10:00:00',
+                'notes' => str_repeat('a', FreeText::MAX_LENGTH + 1),
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['notes' => 'max']);
+
+        $this->assertSame(0, Task::query()->count());
     }
 
     public function test_agent_can_open_a_task_at_their_office(): void

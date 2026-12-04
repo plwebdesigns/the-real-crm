@@ -12,6 +12,16 @@ enum LeaderboardPeriod: string
     case FourthQuarter = 'q4';
     case YearToDate = 'ytd';
 
+    public static function current(): self
+    {
+        return match (now()->quarter) {
+            1 => self::FirstQuarter,
+            2 => self::SecondQuarter,
+            3 => self::ThirdQuarter,
+            default => self::FourthQuarter,
+        };
+    }
+
     public function label(): string
     {
         $year = $this->today()->year;
