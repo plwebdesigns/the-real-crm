@@ -8,6 +8,8 @@ use App\Models\Lead;
 use App\Models\Sale;
 use App\Models\SaleUser;
 use App\Models\User;
+use App\Support\SpeedToLead;
+use App\Support\SpeedToLeadSummary;
 use Carbon\CarbonInterface;
 use Filament\Actions\Action;
 use Filament\Support\Icons\Heroicon;
@@ -28,6 +30,11 @@ class AgentPerformanceTable extends TableWidget
     protected int|string|array $columnSpan = 'full';
 
     protected ?string $pollingInterval = null;
+
+    private ?string $speedCacheKey = null;
+
+    /** @var array<int, SpeedToLeadSummary> */
+    private array $speedsByAgent = [];
 
     public static function canView(): bool
     {
@@ -91,6 +98,13 @@ class AgentPerformanceTable extends TableWidget
                     ->numeric()
                     ->color('primary')
                     ->sortable(),
+                TextColumn::make('speed_to_lead')
+                    ->label('Speed to lead')
+                    ->sortable(query: function (Builder $query, string $direction): Builder {
+                        return $this->orderBySpeedToLead($query, $direction);
+                    })
+                    ->description(fn (User $record): ?string => $this->speedToLeadMedian($record))
+                    ->getStateUsing(fn (User $record): string => $this->speedForAgent($record->id)->formattedAverage()),
                 TextColumn::make('working_leads_count')
                     ->label('Working leads')
                     ->numeric()
@@ -240,26 +254,90 @@ class AgentPerformanceTable extends TableWidget
                 'Net commission',
                 'Pending sales',
                 'Assigned leads',
+                'Speed to lead',
+                'Median speed to lead',
                 'Working leads',
                 'Closed %',
                 'Activities',
                 'Overdue tasks',
             ],
-            $records->map(fn (User $record): array => [
-                $record->name,
-                $record->location?->name ?? '',
-                (int) $record->closed_sales_count,
-                $record->closed_volume,
-                $record->credited_volume,
-                $record->brokerage_fee,
-                $record->net_commission,
-                (int) $record->pending_sales_count,
-                (int) $record->assigned_leads_count,
-                (int) $record->working_leads_count,
-                $this->formatClosedPercent($record->closed_percent),
-                (int) $record->activities_count,
-                (int) $record->overdue_tasks_count,
-            ]),
+            $records->map(function (User $record): array {
+                $speed = $this->speedForAgent($record->id);
+
+                return [
+                    $record->name,
+                    $record->location?->name ?? '',
+                    (int) $record->closed_sales_count,
+                    $record->closed_volume,
+                    $record->credited_volume,
+                    $record->brokerage_fee,
+                    $record->net_commission,
+                    (int) $record->pending_sales_count,
+                    (int) $record->assigned_leads_count,
+                    $speed->formattedAverage(),
+                    $speed->medianMinutes === null ? '—' : $speed->formattedMedian(),
+                    (int) $record->working_leads_count,
+                    $this->formatClosedPercent($record->closed_percent),
+                    (int) $record->activities_count,
+                    (int) $record->overdue_tasks_count,
+                ];
+            }),
+        );
+    }
+
+    private function speedForAgent(int $userId): SpeedToLeadSummary
+    {
+        return $this->speedsByAgent()[$userId] ?? SpeedToLeadSummary::empty();
+    }
+
+    private function speedToLeadMedian(User $agent): ?string
+    {
+        $summary = $this->speedForAgent($agent->id);
+
+        if ($summary->medianMinutes === null) {
+            return null;
+        }
+
+        return 'Median '.$summary->formattedMedian();
+    }
+
+    /**
+     * @return array<int, SpeedToLeadSummary>
+     */
+    private function speedsByAgent(): array
+    {
+        $user = auth()->user();
+        $locationId = $this->selectedLocationId();
+        $period = $this->selectedPeriod();
+        $key = ($user instanceof User ? $user->getKey() : 0).':'.($locationId ?? '').':'.$period->value;
+
+        if ($this->speedCacheKey === $key) {
+            return $this->speedsByAgent;
+        }
+
+        $this->speedCacheKey = $key;
+        $this->speedsByAgent = $user instanceof User
+            ? app(SpeedToLead::class)->byAgent($user, $locationId, $period)
+            : [];
+
+        return $this->speedsByAgent;
+    }
+
+    /**
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    private function orderBySpeedToLead(Builder $query, string $direction): Builder
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return $query;
+        }
+
+        return $query->orderBy(
+            app(SpeedToLead::class)->averageMinutesForAgent($user, $this->selectedLocationId(), $this->selectedPeriod()),
+            $direction,
         );
     }
 

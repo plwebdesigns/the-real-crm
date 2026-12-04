@@ -75,7 +75,7 @@ Call, email, and text follow-ups on a lead or sale. `tasks:send-due-reminders` i
 Office admins publish an intake endpoint for a lead source. New leads rotate through that office's routing pool. See [Lead intake](#lead-intake) for the queue worker and the curl examples.
 
 **Analytics (admins)**
-Office- or firm-scoped sales and lead totals, a closed-volume chart, per-agent performance, and lead-source revenue. Super admins also get an office comparison and a location filter.
+Office- or firm-scoped sales and lead totals, a closed-volume chart, per-agent performance, and lead-source revenue. Speed to lead is the average and median time from assignment to an agent's first activity, per agent and per source. Super admins also get an office comparison and a location filter.
 
 **Settings**
 - Super admin: **Locations** (Downtown, Westside).
@@ -147,13 +147,13 @@ Versions below are the ones locked in `composer.lock` and `package-lock.json`.
 
 ## Engineering notes
 
-**Lead intake.** `POST /api/intake/{endpoint}` is queued (`ProcessIntakeLead`) and does not use the session. The bearer secret is stored as a SHA-256 hash. The same secret is also encrypted with the application key so an `X-Intake-Signature` HMAC of the raw body can be checked; a one-way hash cannot verify an HMAC. Round-robin locks the routing pool row and advances `assignment_cursor` with a compare-and-swap. `leads.assigned_at` is set when an agent is claimed. Speed-to-lead reporting is not in this version.
+**Lead intake.** `POST /api/intake/{endpoint}` is queued (`ProcessIntakeLead`) and does not use the session. The bearer secret is stored as a SHA-256 hash. The same secret is also encrypted with the application key so an `X-Intake-Signature` HMAC of the raw body can be checked; a one-way hash cannot verify an HMAC. Round-robin locks the routing pool row and advances `assignment_cursor` with a compare-and-swap. `leads.assigned_at` is set when an agent is claimed.
 
 **Office scoping.** `User::canAccessLocation()` is the check. `Lead`, `Sale`, `Task`, and `User` expose a `visibleTo` scope, and Filament resources apply it in `app/Filament/Concerns/ScopesRecordsToLocation.php`, so lists never include another office. Policies enforce the same boundary on a single record: `app/Policies/Concerns/AllowsLocationMembers.php` for leads and sales, `app/Policies/UserPolicy.php` for agents, and `app/Policies/Concerns/AllowsSuperAdministrators.php` for locations. A super admin has a null `location_id` and skips the office filter. `tests/Feature/Filament/LocationIsolationTest.php` covers cross-office access.
 
 **Commission.** `Sale::grossCommissionFor()`, `brokerageFeeFor()`, and `remainingCommissionFor()` in `app/Models/Sale.php` turn price and percent into the pool left after the brokerage fee. `SaleUser::netCommissionFor()` in `app/Models/SaleUser.php` writes each agent's net when the pivot is saved. The sale form in `app/Filament/Resources/Sales/Schemas/SaleForm.php` recalculates as you type and rejects splits that do not total 100%. `tests/Feature/Models/SaleTest.php` and `tests/Feature/Filament/SaleResourceTest.php`.
 
-**Analytics.** `app/Filament/Pages/Analytics.php` is limited to admins. Widgets for firm totals, closed volume, offices, lead type, agent performance, and lead source live under `app/Filament/Widgets/`. `tests/Feature/Filament/AnalyticsTest.php`.
+**Analytics.** `app/Filament/Pages/Analytics.php` is limited to admins. Widgets for firm totals, closed volume, offices, lead type, agent performance, and lead source live under `app/Filament/Widgets/`. Speed to lead (`app/Support/SpeedToLead.php`) is the minutes from `assigned_at` to the first activity by an assigned agent. The "Inquiry received via ..." intake note is ignored. Average and median are shown on the leads header, the agent table, and the source table, scoped with `visibleTo()` and the period filter. Median is calculated in PHP so SQLite and MySQL agree. `tests/Feature/Filament/AnalyticsTest.php`.
 
 ## Architecture
 

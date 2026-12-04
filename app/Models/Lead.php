@@ -276,6 +276,22 @@ class Lead extends Model
     }
 
     /**
+     * Leads assigned during the analytics period. Speed to lead uses this
+     * cohort: the clock starts at assignment, on the same inclusive dates as
+     * the other analytics filters.
+     *
+     * @param  Builder<Lead>  $query
+     * @return Builder<Lead>
+     */
+    #[Scope]
+    protected function assignedBetween(Builder $query, CarbonInterface $start, CarbonInterface $end): Builder
+    {
+        return $query
+            ->whereDate($query->qualifyColumn('assigned_at'), '>=', $start->toDateString())
+            ->whereDate($query->qualifyColumn('assigned_at'), '<=', $end->toDateString());
+    }
+
+    /**
      * Working leads with no activity in the last `$days` days.
      *
      * Leads created inside that window are excluded so a new lead is not

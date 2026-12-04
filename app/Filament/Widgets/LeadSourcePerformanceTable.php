@@ -7,6 +7,8 @@ use App\Filament\Widgets\Concerns\AppliesAnalyticsLocationFilter;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\User;
+use App\Support\SpeedToLead;
+use App\Support\SpeedToLeadSummary;
 use Carbon\CarbonInterface;
 use Filament\Actions\Action;
 use Filament\Support\Icons\Heroicon;
@@ -27,6 +29,11 @@ class LeadSourcePerformanceTable extends TableWidget
     protected int|string|array $columnSpan = 'full';
 
     protected ?string $pollingInterval = null;
+
+    private ?string $speedCacheKey = null;
+
+    /** @var array<int, SpeedToLeadSummary> */
+    private array $speedsBySource = [];
 
     public static function canView(): bool
     {
@@ -72,6 +79,13 @@ class LeadSourcePerformanceTable extends TableWidget
                     ->numeric()
                     ->color('primary')
                     ->sortable(),
+                TextColumn::make('speed_to_lead')
+                    ->label('Speed to lead')
+                    ->sortable(query: function (Builder $query, string $direction): Builder {
+                        return $this->orderBySpeedToLead($query, $direction);
+                    })
+                    ->description(fn (LeadSource $record): ?string => $this->speedToLeadMedian($record))
+                    ->getStateUsing(fn (LeadSource $record): string => $this->speedForSource($record->id)->formattedAverage()),
                 TextColumn::make('closed_percent')
                     ->label('Closed %')
                     ->color('success')
@@ -155,17 +169,81 @@ class LeadSourcePerformanceTable extends TableWidget
                 'Gross commission',
                 'Pending sales',
                 'Total leads',
+                'Speed to lead',
+                'Median speed to lead',
                 'Closed %',
             ],
-            $records->map(fn (LeadSource $record): array => [
-                $record->name,
-                (int) $record->closed_sales_count,
-                $record->closed_volume,
-                $record->gross_commission,
-                (int) $record->pending_sales_count,
-                (int) $record->leads_count,
-                $this->formatClosedPercent($record->closed_percent),
-            ]),
+            $records->map(function (LeadSource $record): array {
+                $speed = $this->speedForSource($record->id);
+
+                return [
+                    $record->name,
+                    (int) $record->closed_sales_count,
+                    $record->closed_volume,
+                    $record->gross_commission,
+                    (int) $record->pending_sales_count,
+                    (int) $record->leads_count,
+                    $speed->formattedAverage(),
+                    $speed->medianMinutes === null ? '—' : $speed->formattedMedian(),
+                    $this->formatClosedPercent($record->closed_percent),
+                ];
+            }),
+        );
+    }
+
+    private function speedForSource(int $sourceId): SpeedToLeadSummary
+    {
+        return $this->speedsBySource()[$sourceId] ?? SpeedToLeadSummary::empty();
+    }
+
+    private function speedToLeadMedian(LeadSource $source): ?string
+    {
+        $summary = $this->speedForSource($source->id);
+
+        if ($summary->medianMinutes === null) {
+            return null;
+        }
+
+        return 'Median '.$summary->formattedMedian();
+    }
+
+    /**
+     * @return array<int, SpeedToLeadSummary>
+     */
+    private function speedsBySource(): array
+    {
+        $user = auth()->user();
+        $locationId = $this->selectedLocationId();
+        $period = $this->selectedPeriod();
+        $key = ($user instanceof User ? $user->getKey() : 0).':'.($locationId ?? '').':'.$period->value;
+
+        if ($this->speedCacheKey === $key) {
+            return $this->speedsBySource;
+        }
+
+        $this->speedCacheKey = $key;
+        $this->speedsBySource = $user instanceof User
+            ? app(SpeedToLead::class)->bySource($user, $locationId, $period)
+            : [];
+
+        return $this->speedsBySource;
+    }
+
+    /**
+     * @param  Builder<LeadSource>  $query
+     * @return Builder<LeadSource>
+     */
+    private function orderBySpeedToLead(Builder $query, string $direction): Builder
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return $query;
+        }
+
+        return $query->orderBy(
+            app(SpeedToLead::class)->averageMinutesForSource($user, $this->selectedLocationId(), $this->selectedPeriod()),
+            $direction,
         );
     }
 

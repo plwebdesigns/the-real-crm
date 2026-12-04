@@ -32,6 +32,7 @@ use Filament\Actions\Testing\TestAction;
 use Filament\Pages\Dashboard;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\DB;
 use Livewire\Livewire;
 use Tests\TestCase;
 
@@ -1128,6 +1129,186 @@ class AnalyticsTest extends TestCase
             ->assertTableColumnStateSet('overdue_tasks_count', 1, $agent);
     }
 
+    public function test_office_admin_speed_to_lead_stat_stays_inside_their_office(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $miami = Location::factory()->create();
+        $boston = Location::factory()->create();
+        $miamiAdmin = User::factory()->admin()->for($miami)->create();
+        $miamiAgent = User::factory()->for($miami)->create();
+        $bostonAgent = User::factory()->for($boston)->create();
+        $this->touchAssignedLead($miamiAgent, '2026-09-14 10:00:00', '2026-09-14 10:04:00');
+        $this->touchAssignedLead($bostonAgent, '2026-09-14 10:00:00', '2026-09-14 12:00:00');
+        $waiting = Lead::factory()->recycle($miami)->create([
+            'assigned_at' => '2026-09-14 11:00:00',
+        ]);
+        $this->assignLead($waiting, $miamiAgent);
+        LeadActivity::factory()->for($waiting)->create([
+            'user_id' => null,
+            'type' => LeadActivityType::Note,
+            'body' => "Inquiry received via Website\n\nHello",
+            'happened_at' => '2026-09-14 11:00:00',
+        ]);
+
+        Livewire::actingAs($miamiAdmin)
+            ->test(FirmLeadsStatsOverview::class)
+            ->assertSee('Speed to lead')
+            ->assertSee('4 min')
+            ->assertSee('Median 4 min')
+            ->assertSee('1 waiting')
+            ->assertDontSee('2 h');
+    }
+
+    public function test_super_admin_speed_to_lead_stat_includes_every_office(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $admin = User::factory()->superAdmin()->create();
+        $miamiAgent = User::factory()->create();
+        $bostonAgent = User::factory()->create();
+        $this->touchAssignedLead($miamiAgent, '2026-09-14 10:00:00', '2026-09-14 10:04:00');
+        $this->touchAssignedLead($bostonAgent, '2026-09-14 10:00:00', '2026-09-14 12:00:00');
+
+        Livewire::actingAs($admin)
+            ->test(FirmLeadsStatsOverview::class)
+            ->assertSee('Speed to lead')
+            ->assertSee('1 h 2 min')
+            ->assertSee('Median 1 h 2 min');
+    }
+
+    public function test_speed_to_lead_stat_follows_the_analytics_period(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $admin = User::factory()->superAdmin()->create();
+        $agent = User::factory()->create();
+        $this->touchAssignedLead($agent, '2026-09-01 10:00:00', '2026-09-01 10:10:00');
+        $this->touchAssignedLead($agent, '2025-06-01 10:00:00', '2025-06-01 10:04:00');
+
+        Livewire::actingAs($admin)
+            ->test(FirmLeadsStatsOverview::class, [
+                'pageFilters' => ['period' => AnalyticsPeriod::LastYear->value],
+            ])
+            ->assertSee('Speed to lead')
+            ->assertSee('4 min')
+            ->assertDontSee('10 min');
+    }
+
+    public function test_agent_table_shows_speed_to_lead_for_each_agent_in_one_query(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $admin = User::factory()->superAdmin()->create();
+        $fast = User::factory()->create(['name' => 'Fast Agent']);
+        $middle = User::factory()->create(['name' => 'Middle Agent']);
+        $slow = User::factory()->create(['name' => 'Slow Agent']);
+        $this->touchAssignedLead($fast, '2026-09-14 10:00:00', '2026-09-14 10:04:00');
+        $this->touchAssignedLead($middle, '2026-09-14 10:00:00', '2026-09-14 10:28:00');
+        $this->touchAssignedLead($slow, '2026-09-14 08:00:00', '2026-09-14 09:12:00');
+
+        DB::flushQueryLog();
+        DB::enableQueryLog();
+
+        Livewire::actingAs($admin)
+            ->test(AgentPerformanceTable::class)
+            ->assertSee('Speed to lead')
+            ->assertSee('Median 4 min')
+            ->assertSee('Median 1 h 12 min')
+            ->assertTableColumnStateSet('speed_to_lead', '4 min', $fast)
+            ->assertTableColumnStateSet('speed_to_lead', '28 min', $middle)
+            ->assertTableColumnStateSet('speed_to_lead', '1 h 12 min', $slow)
+            ->assertTableColumnStateSet('speed_to_lead', '—', $admin);
+
+        $speedQueries = collect(DB::getQueryLog())
+            ->filter(fn (array $query): bool => str_contains($query['query'], 'speed_first_touches'))
+            ->count();
+
+        $this->assertLessThanOrEqual(2, $speedQueries);
+        $this->assertGreaterThan(0, $speedQueries);
+    }
+
+    public function test_office_admin_agent_table_shows_only_their_offices_speed(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $miami = Location::factory()->create();
+        $boston = Location::factory()->create();
+        $miamiAdmin = User::factory()->admin()->for($miami)->create();
+        $miamiAgent = User::factory()->for($miami)->create(['name' => 'Mia Agent']);
+        $bostonAgent = User::factory()->for($boston)->create(['name' => 'Bea Agent']);
+        $this->touchAssignedLead($miamiAgent, '2026-09-14 10:00:00', '2026-09-14 10:04:00');
+        $this->touchAssignedLead($bostonAgent, '2026-09-14 10:00:00', '2026-09-14 12:00:00');
+
+        Livewire::actingAs($miamiAdmin)
+            ->test(AgentPerformanceTable::class)
+            ->assertCanSeeTableRecords([$miamiAgent, $miamiAdmin])
+            ->assertCanNotSeeTableRecords([$bostonAgent])
+            ->assertTableColumnStateSet('speed_to_lead', '4 min', $miamiAgent)
+            ->assertSee('Median 4 min')
+            ->assertDontSee('2 h');
+    }
+
+    public function test_agent_speed_to_lead_sorts_slowest_response_first(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $admin = User::factory()->superAdmin()->create();
+        $fast = User::factory()->create(['name' => 'Fast Agent']);
+        $slow = User::factory()->create(['name' => 'Slow Agent']);
+        $this->touchAssignedLead($fast, '2026-09-14 10:00:00', '2026-09-14 10:04:00');
+        $this->touchAssignedLead($slow, '2026-09-14 08:00:00', '2026-09-14 09:12:00');
+
+        Livewire::actingAs($admin)
+            ->test(AgentPerformanceTable::class)
+            ->sortTable('speed_to_lead', 'desc')
+            ->assertCanSeeTableRecords([$slow, $fast], inOrder: true);
+    }
+
+    public function test_office_admin_lead_source_speed_stays_inside_their_office(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $miami = Location::factory()->create();
+        $boston = Location::factory()->create();
+        $miamiAdmin = User::factory()->admin()->for($miami)->create();
+        $miamiAgent = User::factory()->for($miami)->create();
+        $bostonAgent = User::factory()->for($boston)->create();
+        $website = LeadSource::factory()->create(['name' => 'Website']);
+        $zillow = LeadSource::factory()->create(['name' => 'Zillow']);
+        $this->touchAssignedLead($miamiAgent, '2026-09-14 10:00:00', '2026-09-14 10:04:00', $website, $miami);
+        $this->touchAssignedLead($bostonAgent, '2026-09-14 10:00:00', '2026-09-14 12:00:00', $website, $boston);
+        $this->touchAssignedLead($miamiAgent, '2026-09-14 08:00:00', '2026-09-14 09:12:00', $zillow, $miami);
+
+        Livewire::actingAs($miamiAdmin)
+            ->test(LeadSourcePerformanceTable::class)
+            ->assertSee('Speed to lead')
+            ->assertSee('Median 4 min')
+            ->assertTableColumnStateSet('speed_to_lead', '4 min', $website)
+            ->assertTableColumnStateSet('speed_to_lead', '1 h 12 min', $zillow);
+    }
+
+    public function test_super_admin_lead_source_speed_includes_every_office(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $miami = Location::factory()->create();
+        $boston = Location::factory()->create();
+        $superAdmin = User::factory()->superAdmin()->create();
+        $miamiAgent = User::factory()->for($miami)->create();
+        $bostonAgent = User::factory()->for($boston)->create();
+        $website = LeadSource::factory()->create(['name' => 'Website']);
+        $zillow = LeadSource::factory()->create(['name' => 'Zillow']);
+        $this->touchAssignedLead($miamiAgent, '2026-09-14 10:00:00', '2026-09-14 10:04:00', $website, $miami);
+        $this->touchAssignedLead($bostonAgent, '2026-09-14 10:00:00', '2026-09-14 12:00:00', $website, $boston);
+        $this->touchAssignedLead($miamiAgent, '2026-09-14 08:00:00', '2026-09-14 09:12:00', $zillow, $miami);
+
+        Livewire::actingAs($superAdmin)
+            ->test(LeadSourcePerformanceTable::class)
+            ->assertTableColumnStateSet('speed_to_lead', '1 h 2 min', $website)
+            ->assertTableColumnStateSet('speed_to_lead', '1 h 12 min', $zillow);
+    }
+
     public function test_agent_performance_table_exports_a_csv(): void
     {
         $this->travelTo('2026-09-14 12:00:00');
@@ -1199,6 +1380,29 @@ class AnalyticsTest extends TestCase
     private function assignLead(Lead $lead, User $agent): Lead
     {
         $lead->agents()->attach($agent);
+
+        return $lead;
+    }
+
+    private function touchAssignedLead(
+        User $agent,
+        string $assignedAt,
+        string $happenedAt,
+        ?LeadSource $source = null,
+        ?Location $location = null,
+    ): Lead {
+        $lead = Lead::factory()
+            ->when($source instanceof LeadSource, fn ($factory) => $factory->for($source, 'source'))
+            ->recycle($location ?? $agent->location)
+            ->create([
+                'assigned_at' => $assignedAt,
+            ]);
+        $this->assignLead($lead, $agent);
+        LeadActivity::factory()->for($lead)->for($agent)->create([
+            'type' => LeadActivityType::Call,
+            'body' => 'Called the lead',
+            'happened_at' => $happenedAt,
+        ]);
 
         return $lead;
     }
