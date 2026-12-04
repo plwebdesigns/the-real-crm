@@ -299,4 +299,119 @@ class TaskResourceTest extends TestCase
         $this->assertSame($teammate->id, $fresh->user_id);
         $this->assertSame('Call about the revised offer.', $fresh->notes);
     }
+
+    public function test_office_admin_can_assign_a_new_task_to_someone_at_the_office(): void
+    {
+        $location = Location::factory()->create();
+        $admin = User::factory()->admin()->for($location)->create();
+        $teammate = User::factory()->for($location)->create(['name' => 'Teammate Agent']);
+        $lead = Lead::factory()->recycle($location)->create();
+
+        Livewire::actingAs($admin)
+            ->test(CreateTask::class)
+            ->assertFormFieldVisible('user_id')
+            ->assertFormSet([
+                'user_id' => $admin->id,
+            ])
+            ->assertSee('Assignee')
+            ->fillForm([
+                'lead_id' => $lead->id,
+                'user_id' => $teammate->id,
+                'type' => TaskType::Call,
+                'due_at' => '2026-10-20 10:00:00',
+                'notes' => 'Call about the listing.',
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas(Task::class, [
+            'lead_id' => $lead->id,
+            'user_id' => $teammate->id,
+            'notes' => 'Call about the listing.',
+        ]);
+    }
+
+    public function test_office_admin_cannot_assign_a_task_to_another_office(): void
+    {
+        $location = Location::factory()->create();
+        $admin = User::factory()->admin()->for($location)->create();
+        $outsider = User::factory()->create();
+        $lead = Lead::factory()->recycle($location)->create();
+
+        Livewire::actingAs($admin)
+            ->test(CreateTask::class)
+            ->fillForm([
+                'lead_id' => $lead->id,
+                'user_id' => $outsider->id,
+                'type' => TaskType::Call,
+                'due_at' => '2026-10-20 10:00:00',
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['user_id']);
+
+        $this->assertSame(0, Task::query()->count());
+    }
+
+    public function test_super_admin_can_assign_a_task_to_an_agent_at_the_leads_office(): void
+    {
+        $location = Location::factory()->create();
+        $other = Location::factory()->create();
+        $admin = User::factory()->superAdmin()->create();
+        $agent = User::factory()->for($location)->create();
+        $otherAgent = User::factory()->for($other)->create();
+        $lead = Lead::factory()->recycle($location)->create();
+
+        Livewire::actingAs($admin)
+            ->test(CreateTask::class)
+            ->assertFormFieldVisible('user_id')
+            ->fillForm([
+                'lead_id' => $lead->id,
+                'user_id' => $agent->id,
+                'type' => TaskType::Text,
+                'due_at' => '2026-10-20 10:00:00',
+            ])
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $this->assertDatabaseHas(Task::class, [
+            'lead_id' => $lead->id,
+            'user_id' => $agent->id,
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(CreateTask::class)
+            ->fillForm([
+                'lead_id' => $lead->id,
+                'user_id' => $otherAgent->id,
+                'type' => TaskType::Text,
+                'due_at' => '2026-10-20 10:00:00',
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['user_id']);
+    }
+
+    public function test_editing_a_task_does_not_offer_a_new_assignee(): void
+    {
+        $location = Location::factory()->create();
+        $admin = User::factory()->admin()->for($location)->create();
+        $assignee = User::factory()->for($location)->create();
+        $lead = Lead::factory()->recycle($location)->create();
+        $task = Task::factory()->for($lead)->for($assignee)->create([
+            'notes' => 'Keep the assignee.',
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(EditTask::class, [
+                'record' => $task->getRouteKey(),
+            ])
+            ->assertFormFieldHidden('user_id')
+            ->fillForm([
+                'notes' => 'Still the same assignee.',
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame($assignee->id, $task->fresh()->user_id);
+        $this->assertSame('Still the same assignee.', $task->fresh()->notes);
+    }
 }

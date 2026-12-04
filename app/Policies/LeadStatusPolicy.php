@@ -2,9 +2,9 @@
 
 namespace App\Policies;
 
-use App\Policies\Concerns\AllowsAdministrators;
+use App\Policies\Concerns\AllowsSuperAdministrators;
 
 class LeadStatusPolicy
 {
-    use AllowsAdministrators;
+    use AllowsSuperAdministrators;
 }

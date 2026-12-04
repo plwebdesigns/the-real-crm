@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\Tasks\Pages;
 
 use App\Filament\Resources\Tasks\TaskResource;
+use App\Models\Task;
+use App\Models\User;
 use Filament\Resources\Pages\CreateRecord;
 
 class CreateTask extends CreateRecord
@@ -15,7 +17,11 @@ class CreateTask extends CreateRecord
      */
     protected function mutateFormDataBeforeCreate(array $data): array
     {
-        $data['user_id'] = auth()->id();
+        $user = auth()->user();
+
+        if ($user instanceof User) {
+            $data['user_id'] = Task::assigneeIdFor($user, $data['user_id'] ?? null);
+        }
 
         return $data;
     }

@@ -91,6 +91,67 @@ class TaskForm
                             }
                         },
                     ]),
+                Select::make('user_id')
+                    ->label('Assignee')
+                    ->relationship(
+                        'user',
+                        'name',
+                        function (Builder $query, Get $get) use ($owner): Builder {
+                            $actor = auth()->user();
+
+                            if (! $actor instanceof User) {
+                                return $query->whereRaw('0 = 1');
+                            }
+
+                            $query->visibleTo($actor)->orderBy('name');
+
+                            $leadId = self::leadId($owner, $get);
+
+                            if ($leadId === null) {
+                                return $query;
+                            }
+
+                            $locationId = Lead::query()->whereKey($leadId)->value('location_id');
+
+                            return $query->where(function (Builder $query) use ($locationId): void {
+                                $query->where('is_super_admin', true);
+
+                                if ($locationId !== null) {
+                                    $query->orWhere('location_id', $locationId);
+                                }
+                            });
+                        },
+                    )
+                    ->searchable()
+                    ->preload()
+                    ->default(fn (): ?int => auth()->id())
+                    ->visible(fn (string $operation): bool => $operation === 'create' && self::canChooseAssignee())
+                    ->required(fn (string $operation): bool => $operation === 'create' && self::canChooseAssignee())
+                    ->rules([
+                        fn (Get $get): Closure => function (string $attribute, mixed $value, Closure $fail) use ($get, $owner): void {
+                            if (blank($value) || ! is_numeric($value)) {
+                                return;
+                            }
+
+                            $actor = auth()->user();
+                            $assignee = User::query()->find($value);
+
+                            if (! $actor instanceof User || ! $assignee instanceof User || ! User::query()->visibleTo($actor)->whereKey($assignee->id)->exists()) {
+                                $fail('The selected assignee is invalid.');
+
+                                return;
+                            }
+
+                            $leadId = self::leadId($owner, $get);
+                            $locationId = $leadId === null
+                                ? null
+                                : Lead::query()->whereKey($leadId)->value('location_id');
+
+                            if (! $assignee->canAccessLocation($locationId === null ? null : (int) $locationId)) {
+                                $fail("The assignee must be able to access the lead's office.");
+                            }
+                        },
+                    ]),
                 Select::make('type')
                     ->options(TaskType::class)
                     ->required(),
@@ -117,5 +178,12 @@ class TaskForm
         $leadId = $get('lead_id');
 
         return is_numeric($leadId) ? (int) $leadId : null;
+    }
+
+    private static function canChooseAssignee(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && ($user->is_admin || $user->is_super_admin);
     }
 }

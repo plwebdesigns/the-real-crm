@@ -17,7 +17,7 @@ class SaleStatusChecklistResourceTest extends TestCase
 
     public function test_admin_can_create_a_sale_status_with_checklist_items(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->superAdmin()->create();
 
         Livewire::actingAs($admin)
             ->test(ManageSaleStatuses::class)
@@ -58,7 +58,7 @@ class SaleStatusChecklistResourceTest extends TestCase
 
     public function test_admin_can_edit_checklist_items_on_an_existing_sale_status(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->superAdmin()->create();
         $status = SaleStatus::factory()->create([
             'name' => 'Closed',
             'slug' => 'closed',

@@ -223,7 +223,19 @@ class Task extends Model
             return;
         }
 
-        $this->user_id = $user->id;
+        $this->user_id = self::assigneeIdFor($user, $this->user_id);
+    }
+
+    /**
+     * Office admins and super admins may assign a new task. Agents keep their own.
+     */
+    public static function assigneeIdFor(User $creator, mixed $requestedId): int
+    {
+        if (($creator->is_admin || $creator->is_super_admin) && is_numeric($requestedId)) {
+            return (int) $requestedId;
+        }
+
+        return $creator->id;
     }
 
     private function assertRelationshipsAreValid(): void

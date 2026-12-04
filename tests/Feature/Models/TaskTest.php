@@ -151,6 +151,20 @@ class TaskTest extends TestCase
         $this->assertSame($agent->id, $task->user_id);
     }
 
+    public function test_an_office_admin_can_create_a_task_for_a_teammate(): void
+    {
+        $location = Location::factory()->create();
+        $admin = User::factory()->admin()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $lead = Lead::factory()->recycle($location)->create();
+
+        $this->actingAs($admin);
+
+        $task = Task::factory()->for($lead)->for($teammate)->create();
+
+        $this->assertSame($teammate->id, $task->user_id);
+    }
+
     public function test_an_authenticated_user_cannot_change_the_assignee(): void
     {
         $location = Location::factory()->create();

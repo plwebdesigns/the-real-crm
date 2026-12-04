@@ -2,13 +2,12 @@
 
 namespace App\Filament\Resources\Locations;
 
+use App\Filament\LookupDeletion;
 use App\Filament\Resources\Locations\Pages\ManageLocations;
 use App\Models\Location;
 use App\Models\User;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
 use Filament\Resources\Resource;
@@ -60,11 +59,11 @@ class LocationResource extends Resource
             ->defaultSort('name')
             ->recordActions([
                 EditAction::make(),
-                DeleteAction::make(),
+                LookupDeletion::deleteAction(),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    LookupDeletion::bulkDeleteAction(),
                 ]),
             ]);
     }

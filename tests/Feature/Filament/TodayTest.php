@@ -11,6 +11,7 @@ use App\Models\Location;
 use App\Models\Task;
 use App\Models\User;
 use Filament\Pages\Dashboard;
+use Filament\Tables\Columns\TextColumn;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -159,6 +160,9 @@ class TodayTest extends TestCase
         Livewire::actingAs($agent)
             ->test(AssignedLeadsTable::class, ['onlyStale' => true])
             ->assertSee('Stale leads')
+            ->assertTableColumnExists('location', function (TextColumn $column): bool {
+                return $column->getLabel() === 'Property location';
+            })
             ->assertCanSeeTableRecords([$staleLead])
             ->assertCanNotSeeTableRecords([$freshLead, $otherStaleLead]);
     }

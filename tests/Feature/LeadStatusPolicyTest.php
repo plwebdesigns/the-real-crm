@@ -27,9 +27,9 @@ class LeadStatusPolicyTest extends TestCase
     }
 
     #[DataProvider('lookupModels')]
-    public function test_admin_can_manage_lookup_records(string $model): void
+    public function test_super_admin_can_manage_lookup_records(string $model): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->superAdmin()->create();
         $record = $model::factory()->create();
 
         $this->assertTrue($admin->can('viewAny', $model));
@@ -37,6 +37,19 @@ class LeadStatusPolicyTest extends TestCase
         $this->assertTrue($admin->can('update', $record));
         $this->assertTrue($admin->can('delete', $record));
         $this->assertTrue($admin->can('deleteAny', $model));
+    }
+
+    #[DataProvider('lookupModels')]
+    public function test_location_admin_cannot_manage_lookup_records(string $model): void
+    {
+        $admin = User::factory()->admin()->create();
+        $record = $model::factory()->create();
+
+        $this->assertFalse($admin->can('viewAny', $model));
+        $this->assertFalse($admin->can('create', $model));
+        $this->assertFalse($admin->can('update', $record));
+        $this->assertFalse($admin->can('delete', $record));
+        $this->assertFalse($admin->can('deleteAny', $model));
     }
 
     #[DataProvider('lookupModels')]
