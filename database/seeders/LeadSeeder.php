@@ -17,7 +17,20 @@ class LeadSeeder extends Seeder
 {
     private const int LEADS_PER_AGENT = 50;
 
+    /**
+     * Working leads the Today "Stale leads" widget should always have to show.
+     * Matches {@see Lead::staleWorking()}'s default window.
+     */
+    private const int STALE_WORKING_LEADS_PER_USER = 3;
+
+    private const int STALE_WORKING_DAYS = 14;
+
     private ?SeedClock $clock = null;
+
+    /** @var list<int>|null */
+    private ?array $workingStatusIds = null;
+
+    private ?int $contactedStatusId = null;
 
     /**
      * Run the database seeds.
@@ -51,7 +64,131 @@ class LeadSeeder extends Seeder
                         })
                         ->create();
                 });
+
+                $this->ensureStaleWorkingLeads($user, $leads);
             });
+    }
+
+    /**
+     * Guarantee a few assigned working leads whose latest activity is older than
+     * 14 days. Leads that already match {@see Lead::staleWorking()} are left
+     * alone. Everyone else gives up the smallest set of leads that can fill the
+     * gap: already-old working leads first, then other old leads, and only then
+     * a lead created inside the window (its created_at moves back).
+     *
+     * @param  Collection<int, Lead>  $leads
+     */
+    private function ensureStaleWorkingLeads(User $user, Collection $leads): void
+    {
+        $staleLeadIds = $user->leads()
+            ->staleWorking()
+            ->pluck('leads.id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+
+        $shortfall = self::STALE_WORKING_LEADS_PER_USER - count($staleLeadIds);
+
+        if ($shortfall <= 0) {
+            return;
+        }
+
+        $cutoff = now()->subDays(self::STALE_WORKING_DAYS);
+        $workingStatusIds = $this->workingStatusIds();
+
+        $leads
+            ->reject(fn (Lead $lead): bool => in_array($lead->id, $staleLeadIds, true))
+            ->sortBy(function (Lead $lead) use ($cutoff, $workingStatusIds): string {
+                $createdAt = $lead->created_at;
+                $oldEnough = $createdAt instanceof CarbonInterface && $createdAt->lessThanOrEqualTo($cutoff);
+
+                return sprintf(
+                    '%d-%d-%010d',
+                    $oldEnough ? 0 : 1,
+                    in_array((int) $lead->lead_status_id, $workingStatusIds, true) ? 0 : 1,
+                    $lead->id,
+                );
+            })
+            ->take($shortfall)
+            ->each(function (Lead $lead) use ($cutoff, $user, $workingStatusIds): void {
+                $this->makeLeadStaleWorking($lead, $user, $cutoff, $workingStatusIds);
+            });
+    }
+
+    /**
+     * @param  list<int>  $workingStatusIds
+     */
+    private function makeLeadStaleWorking(Lead $lead, User $user, CarbonInterface $cutoff, array $workingStatusIds): void
+    {
+        $attributes = [];
+        $createdAt = $lead->created_at;
+
+        if (! $createdAt instanceof CarbonInterface || $createdAt->greaterThan($cutoff)) {
+            $createdAt = $this->acceptBefore($cutoff, $cutoff->copy()->subDays(7)->setTime(9, 0));
+            $attributes['created_at'] = $createdAt;
+            $attributes['updated_at'] = $createdAt;
+        }
+
+        if (! in_array((int) $lead->lead_status_id, $workingStatusIds, true)) {
+            $attributes['lead_status_id'] = $this->contactedStatusId();
+        }
+
+        if ($attributes !== []) {
+            $lead->timestamps = false;
+            $lead->forceFill($attributes)->save();
+            $lead->timestamps = true;
+        }
+
+        $preferredActivityAt = $cutoff->copy()->subDay()->setTime(10, 0);
+
+        if ($preferredActivityAt->lessThanOrEqualTo($createdAt)) {
+            $preferredActivityAt = $createdAt->copy()->addMinute();
+        }
+
+        $happenedAt = $this->acceptBefore($cutoff, $preferredActivityAt);
+
+        $lead->activities()
+            ->where('happened_at', '>=', $cutoff)
+            ->update(['happened_at' => $happenedAt]);
+
+        if ($lead->activities()->doesntExist()) {
+            LeadActivity::factory()->for($lead)->for($user)->create([
+                'happened_at' => $happenedAt,
+            ]);
+        }
+    }
+
+    /**
+     * A clock time SeedClock will store, strictly before the stale cutoff.
+     */
+    private function acceptBefore(CarbonInterface $cutoff, CarbonInterface $timestamp): CarbonInterface
+    {
+        $candidate = $timestamp->lessThan($cutoff) ? $timestamp : $cutoff->copy()->subMinute();
+        $accepted = $this->clock()->at($candidate);
+
+        if ($accepted->lessThan($cutoff)) {
+            return $accepted;
+        }
+
+        return $this->clock()->at($cutoff->copy()->subDay()->setTime(10, 0));
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function workingStatusIds(): array
+    {
+        return $this->workingStatusIds ??= LeadStatus::query()
+            ->whereIn('slug', ['contacted', 'qualified'])
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id)
+            ->all();
+    }
+
+    private function contactedStatusId(): int
+    {
+        return $this->contactedStatusId ??= (int) LeadStatus::query()
+            ->where('slug', 'contacted')
+            ->value('id');
     }
 
     /**

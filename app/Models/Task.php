@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\TaskType;
+use Carbon\CarbonInterface;
 use Database\Factories\TaskFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
@@ -175,6 +176,20 @@ class Task extends Model
         return $query
             ->open()
             ->where($query->qualifyColumn('due_at'), '<', now());
+    }
+
+    /**
+     * Open or closed tasks with a due time at or before `$until`.
+     *
+     * Callers that need open tasks only should chain `open()`.
+     *
+     * @param  Builder<Task>  $query
+     * @return Builder<Task>
+     */
+    #[Scope]
+    protected function dueThrough(Builder $query, CarbonInterface $until): Builder
+    {
+        return $query->where($query->qualifyColumn('due_at'), '<=', $until);
     }
 
     /**
