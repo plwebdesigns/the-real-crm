@@ -169,6 +169,42 @@ class DatabaseSeederTest extends TestCase
     }
 
     /**
+     * @return array<string, array{0: string}>
+     */
+    public static function staleWorkingSeedDates(): array
+    {
+        return [
+            'nightly staging reset' => ['2026-12-04 03:00:00'],
+            'early January' => ['2026-01-01 03:00:00'],
+        ];
+    }
+
+    #[DataProvider('staleWorkingSeedDates')]
+    public function test_each_office_user_has_at_least_two_stale_assigned_working_leads(string $now): void
+    {
+        $this->travelTo($now);
+
+        $this->seed();
+
+        $officeUsers = User::query()->whereNotNull('location_id')->orderBy('id')->get();
+        $emails = $officeUsers->pluck('email')->all();
+
+        $this->assertCount(11, $officeUsers);
+        $this->assertContains('demo@example.com', $emails);
+        $this->assertContains('downtownadmin@example.com', $emails);
+        $this->assertContains('westsideadmin@example.com', $emails);
+        $this->assertNotContains('superadmin@example.com', $emails);
+
+        foreach ($officeUsers as $officeUser) {
+            $this->assertGreaterThanOrEqual(
+                2,
+                Lead::query()->assignedTo($officeUser)->staleWorking()->count(),
+                "{$officeUser->email} has fewer than 2 stale assigned working leads.",
+            );
+        }
+    }
+
+    /**
      * @return array<string, array{0: string, 1: string, 2: list<string>}>
      */
     public static function forecastSeedDates(): array
