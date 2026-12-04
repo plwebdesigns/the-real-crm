@@ -330,7 +330,8 @@ class LeadResourceTest extends TestCase
                 ],
             ])
             ->assertCanSeeTableRecords([$closed])
-            ->assertCanNotSeeTableRecords([$pending, $otherClosed]);
+            ->assertCanNotSeeTableRecords([$pending, $otherClosed])
+            ->assertSee('With closed sale');
     }
 
     public function test_create_related_lead_prefills_contact_fields_and_opposite_type(): void

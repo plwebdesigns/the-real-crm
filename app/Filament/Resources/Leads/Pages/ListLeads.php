@@ -44,7 +44,7 @@ class ListLeads extends ListRecords
                 ->modifyQueryUsing(
                     fn (Builder $query): Builder => $query->lost(),
                 ),
-            'closed' => Tab::make()
+            'closed' => Tab::make('With closed sale')
                 ->modifyQueryUsing(
                     fn (Builder $query): Builder => $query->closed(),
                 ),

@@ -295,4 +295,35 @@ class LeadBoardTest extends TestCase
                 'data-lead-id="'.$otherAssignee->id.'"',
             ]);
     }
+
+    public function test_moving_a_lead_updates_the_column_counts(): void
+    {
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create();
+        $new = LeadStatus::factory()->create(['name' => 'New', 'slug' => 'new']);
+        $contacted = LeadStatus::factory()->create(['name' => 'Contacted', 'slug' => 'contacted']);
+        $lead = Lead::factory()->recycle($location)->create([
+            'lead_status_id' => $new->id,
+        ]);
+
+        Livewire::actingAs($agent)
+            ->test(LeadBoard::class)
+            ->assertSeeHtml('refreshLeadBoardCounts')
+            ->assertSeeHtmlInOrder([
+                'New',
+                'data-count="1"',
+                'Contacted',
+                'data-count="0"',
+            ])
+            ->call('moveLead', $lead->id, $contacted->id)
+            ->assertHasNoErrors()
+            ->assertSeeHtmlInOrder([
+                'New',
+                'data-count="0"',
+                'Contacted',
+                'data-count="1"',
+            ]);
+
+        $this->assertSame($contacted->id, $lead->fresh()->lead_status_id);
+    }
 }

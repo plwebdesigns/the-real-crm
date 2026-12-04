@@ -80,6 +80,32 @@ class TaskRelationManagerTest extends TestCase
         $this->assertSame('Confirm the walkthrough.', $task->notes);
     }
 
+    public function test_office_admin_can_assign_a_lead_task_to_a_teammate(): void
+    {
+        $location = Location::factory()->create();
+        $admin = User::factory()->admin()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $lead = Lead::factory()->recycle($location)->create();
+
+        Livewire::actingAs($admin)
+            ->test(TasksRelationManager::class, [
+                'ownerRecord' => $lead,
+                'pageClass' => EditLead::class,
+            ])
+            ->callTableAction('create', data: [
+                'user_id' => $teammate->id,
+                'type' => TaskType::Call->value,
+                'due_at' => '2026-10-20 10:00:00',
+                'notes' => 'Call for the teammate.',
+            ])
+            ->assertHasNoTableActionErrors();
+
+        $task = $lead->tasks()->first();
+
+        $this->assertNotNull($task);
+        $this->assertSame($teammate->id, $task->user_id);
+    }
+
     public function test_agent_cannot_open_tasks_for_a_lead_at_another_office(): void
     {
         $agent = User::factory()->create();

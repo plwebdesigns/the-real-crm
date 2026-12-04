@@ -10,11 +10,8 @@ use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
-use Filament\Schemas\Components\Utilities\Get;
-use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
-use Illuminate\Support\Str;
 use UnitEnum;
 
 class SaleStatusResource extends Resource
@@ -43,22 +40,11 @@ class SaleStatusResource extends Resource
                 ->label('Document checklist')
                 ->relationship()
                 ->schema([
-                    TextInput::make('name')
-                        ->required()
-                        ->maxLength(255)
-                        ->live(onBlur: true)
-                        ->afterStateUpdated(function (Set $set, Get $get, ?string $state, mixed $old): void {
-                            if (filled($get('slug')) && $get('slug') !== Str::slug((string) $old)) {
-                                return;
-                            }
-
-                            $set('slug', Str::slug((string) $state));
-                        }),
-                    TextInput::make('slug')
-                        ->required()
-                        ->maxLength(255)
-                        ->distinct()
-                        ->helperText('Matches the checklist tag on uploaded sale documents.'),
+                    ...static::lookupNameAndSlugFields(
+                        uniqueName: false,
+                        slugRule: 'distinct',
+                        slugHelperText: 'Matches the checklist tag on uploaded sale documents.',
+                    ),
                     Toggle::make('is_required')
                         ->label('Required')
                         ->helperText('Block saving a sale into this status until a matching document is attached.'),

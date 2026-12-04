@@ -6,6 +6,7 @@ use App\Filament\Resources\Tasks\Schemas\TaskForm;
 use App\Filament\Resources\Tasks\Tables\TasksTable;
 use App\Models\Lead;
 use App\Models\Sale;
+use App\Models\Task;
 use App\Models\User;
 use Filament\Actions\CreateAction;
 use Filament\Resources\RelationManagers\RelationManager;
@@ -60,7 +61,11 @@ class TasksRelationManager extends RelationManager
                         $data['sale_id'] = $owner->getKey();
                     }
 
-                    $data['user_id'] = auth()->id();
+                    $actor = auth()->user();
+
+                    if ($actor instanceof User) {
+                        $data['user_id'] = Task::assigneeIdFor($actor, $data['user_id'] ?? null);
+                    }
 
                     return $data;
                 }),

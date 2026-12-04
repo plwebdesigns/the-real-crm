@@ -162,6 +162,22 @@
         {{ $this->getFiltersForm() }}
     </div>
 
+    <script>
+        function refreshLeadBoardCounts() {
+            document.querySelectorAll('.lead-board-column').forEach((column) => {
+                const badge = column.querySelector('.lead-board-column-count')
+
+                if (! badge) {
+                    return
+                }
+
+                const count = column.querySelectorAll('[data-lead-id]').length
+                badge.textContent = count
+                badge.dataset.count = String(count)
+            })
+        }
+    </script>
+
     <div class="lead-board">
         @foreach ($this->statuses as $status)
             @php
@@ -177,7 +193,11 @@
                     <h3 class="lead-board-column-title">
                         {{ $status->name }}
                     </h3>
-                    <span class="lead-board-column-count">
+                    <span
+                        wire:key="lead-board-count-{{ $status->id }}-{{ $leads->count() }}"
+                        class="lead-board-column-count"
+                        data-count="{{ $leads->count() }}"
+                    >
                         {{ $leads->count() }}
                     </span>
                 </header>
@@ -204,7 +224,8 @@
                                     return
                                 }
 
-                                $wire.moveLead(leadId, statusId)
+                                refreshLeadBoardCounts()
+                                $wire.moveLead(leadId, statusId).then(() => refreshLeadBoardCounts())
                             },
                         })
                     "

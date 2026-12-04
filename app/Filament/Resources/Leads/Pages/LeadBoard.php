@@ -112,6 +112,8 @@ class LeadBoard extends Page
             'lead_status_id' => $status->id,
         ]);
 
+        unset($this->leadsByStatus);
+
         Notification::make()
             ->title("Moved {$lead->full_name} to {$status->name}")
             ->success()
