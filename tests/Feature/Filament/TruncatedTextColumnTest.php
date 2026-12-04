@@ -46,12 +46,12 @@ class TruncatedTextColumnTest extends TestCase
 
         Livewire::actingAs($agent)
             ->test(ListTasks::class)
-            ->assertSee('Call about the revised offer before inspection tomorrow morn...')
+            ->assertSee('Call about the revised offer b...')
             ->assertDontSee('Bring <script>alert(1)</script>')
             ->assertSeeHtml("mountTableAction(&#039;viewNotes&#039;, &#039;{$task->getKey()}&#039;)")
             ->assertSeeHtml(TaskResource::getUrl('edit', ['record' => $task], isAbsolute: false))
             ->assertTableColumnExists('notes', function (TextColumn $column): bool {
-                return $column->getCharacterLimit() === 60
+                return $column->getCharacterLimit() === 30
                     && $column->canWrap() === false
                     && $column->getPlaceholder() === '—';
             })
@@ -162,7 +162,7 @@ class TruncatedTextColumnTest extends TestCase
         $component
             ->assertCanSeeTableRecords([$record])
             ->assertTableColumnExists($name, function (TextColumn $column): bool {
-                return $column->getCharacterLimit() === 60
+                return $column->getCharacterLimit() === 30
                     && $column->canWrap() === false
                     && $column->getPlaceholder() === '—'
                     && $column->isClickDisabled() === false;

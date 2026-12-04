@@ -19,7 +19,7 @@ final class TruncatedTextColumn
     public static function make(string $name, Closure $heading): TextColumn
     {
         return TextColumn::make($name)
-            ->limit(60)
+            ->limit(30)
             ->wrap(false)
             ->placeholder('—')
             ->disabledClick(fn (mixed $state): bool => blank($state))
