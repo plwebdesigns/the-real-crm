@@ -21,4 +21,14 @@ class SaleStatus extends Model
     {
         return $this->hasMany(Sale::class);
     }
+
+    /**
+     * @return HasMany<SaleDocumentChecklistItem, $this>
+     */
+    public function checklistItems(): HasMany
+    {
+        return $this->hasMany(SaleDocumentChecklistItem::class)
+            ->orderBy('sort_order')
+            ->orderBy('name');
+    }
 }

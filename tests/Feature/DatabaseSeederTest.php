@@ -8,11 +8,13 @@ use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
 use App\Models\Sale;
+use App\Models\SaleDocument;
 use App\Models\SaleStatus;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
 use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
@@ -23,6 +25,8 @@ class DatabaseSeederTest extends TestCase
 
     public function test_sample_leads_and_sales_reuse_lookup_statuses_and_sources(): void
     {
+        $this->fakeSaleDocumentDisk();
+
         $this->seed();
 
         $this->assertSame([
@@ -55,6 +59,8 @@ class DatabaseSeederTest extends TestCase
 
     public function test_each_agent_has_leads_in_every_quarter_through_the_current_quarter(): void
     {
+        $this->fakeSaleDocumentDisk();
+
         $this->travelTo('2026-10-11 15:00:00');
 
         $this->seed();
@@ -85,6 +91,8 @@ class DatabaseSeederTest extends TestCase
 
     public function test_each_agent_has_a_sale_in_every_quarter_of_the_current_year(): void
     {
+        $this->fakeSaleDocumentDisk();
+
         $this->travelTo('2026-10-11 15:00:00');
 
         $this->seed();
@@ -116,6 +124,8 @@ class DatabaseSeederTest extends TestCase
 
     public function test_each_office_user_has_overdue_today_upcoming_and_completed_tasks(): void
     {
+        $this->fakeSaleDocumentDisk();
+
         $this->travelTo('2026-10-11 15:00:00');
 
         $this->seed();
@@ -223,6 +233,8 @@ class DatabaseSeederTest extends TestCase
         string $monthLabel,
         array $quarterLabels,
     ): void {
+        $this->fakeSaleDocumentDisk();
+
         $this->travelTo($now);
 
         $this->seed();
@@ -286,6 +298,74 @@ class DatabaseSeederTest extends TestCase
         ]);
         $this->assertSame($yearLabels, $lastYear['labels']);
         $this->assertGreaterThan(0, max($lastYear['datasets'][0]['data']));
+    }
+
+    public function test_seeded_closed_sales_include_required_checklist_documents(): void
+    {
+        $disk = $this->fakeSaleDocumentDisk();
+
+        $this->travelTo('2026-10-11 15:00:00');
+
+        $this->seed();
+
+        $closedSales = Sale::query()->closed()->with('documents')->get();
+        $pendingSales = Sale::query()->pending()->with('documents')->get();
+
+        $this->assertGreaterThan(0, $closedSales->count());
+        $this->assertGreaterThan(3, $pendingSales->count());
+
+        foreach ($closedSales as $sale) {
+            $this->assertSame(
+                ['contract', 'disclosures'],
+                $sale->documents->pluck('checklist_item_slug')->sort()->values()->all(),
+            );
+
+            foreach ($sale->documents as $document) {
+                $this->assertSame($disk, $document->disk);
+                $this->assertSame('application/pdf', $document->mime_type);
+                $this->assertSame(
+                    $sale->created_at?->toDateTimeString(),
+                    $document->created_at?->toDateTimeString(),
+                );
+                Storage::disk($document->disk)->assertExists($document->path);
+
+                $response = $document->fileResponse();
+
+                $this->assertSame('application/pdf', $response->headers->get('content-type'));
+            }
+        }
+
+        $pendingWithoutDocuments = $pendingSales->filter(
+            fn (Sale $sale): bool => $sale->documents->isEmpty(),
+        );
+        $pendingWithDocuments = $pendingSales->reject(
+            fn (Sale $sale): bool => $sale->documents->isEmpty(),
+        );
+
+        $this->assertCount(3, $pendingWithoutDocuments);
+        $this->assertGreaterThan(0, $pendingWithDocuments->count());
+
+        foreach ($pendingWithDocuments as $sale) {
+            $this->assertSame(
+                ['contract', 'disclosures'],
+                $sale->documents->pluck('checklist_item_slug')->sort()->values()->all(),
+            );
+
+            foreach ($sale->documents as $document) {
+                $this->assertSame($disk, $document->disk);
+                Storage::disk($document->disk)->assertExists($document->path);
+            }
+        }
+    }
+
+    private function fakeSaleDocumentDisk(): string
+    {
+        $disk = (new SaleDocument)->getAttribute('disk');
+        $disk = is_string($disk) && $disk !== '' ? $disk : 'local';
+
+        Storage::fake($disk);
+
+        return $disk;
     }
 
     /**

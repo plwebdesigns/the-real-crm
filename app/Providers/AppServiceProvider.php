@@ -5,6 +5,7 @@ namespace App\Providers;
 use App\Http\Responses\EmailVerificationResponse;
 use App\Http\Responses\LoginResponse;
 use App\Models\LeadDocument;
+use App\Support\SaleDocumentChecklist;
 use Filament\Auth\Http\Responses\Contracts\EmailVerificationResponse as EmailVerificationResponseContract;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse as LoginResponseContract;
 use Illuminate\Support\ServiceProvider;
@@ -16,6 +17,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->scoped(SaleDocumentChecklist::class);
         $this->app->bind(EmailVerificationResponseContract::class, EmailVerificationResponse::class);
         $this->app->bind(LoginResponseContract::class, LoginResponse::class);
     }

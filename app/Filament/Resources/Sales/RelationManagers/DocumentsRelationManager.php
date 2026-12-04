@@ -5,10 +5,12 @@ namespace App\Filament\Resources\Sales\RelationManagers;
 use App\Models\Sale;
 use App\Models\SaleDocument;
 use App\Models\User;
+use App\Support\SaleDocumentChecklist;
 use Closure;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -50,6 +52,12 @@ class DocumentsRelationManager extends RelationManager
     {
         return $schema
             ->components([
+                Select::make('checklist_item_slug')
+                    ->label('Checklist item')
+                    ->options(fn (): array => $this->checklistLabels())
+                    ->searchable()
+                    ->nullable()
+                    ->helperText('Optional. Tag this upload so it counts toward the deal checklist.'),
                 FileUpload::make('path')
                     ->label('Document')
                     ->disk('local')
@@ -67,6 +75,8 @@ class DocumentsRelationManager extends RelationManager
 
     public function table(Table $table): Table
     {
+        $checklistLabels = $this->checklistLabels();
+
         return $table
             ->modifyQueryUsing(fn (Builder $query): Builder => $query->with('user'))
             ->columns([
@@ -74,6 +84,15 @@ class DocumentsRelationManager extends RelationManager
                     ->label('Document')
                     ->url(fn (SaleDocument $record): string => $record->viewUrl())
                     ->openUrlInNewTab(),
+                TextColumn::make('checklist_item_slug')
+                    ->label('Checklist')
+                    ->formatStateUsing(function (?string $state) use ($checklistLabels): string {
+                        if (! filled($state)) {
+                            return '—';
+                        }
+
+                        return $checklistLabels[$state] ?? $state;
+                    }),
                 TextColumn::make('mime_type')
                     ->label('Type')
                     ->formatStateUsing(fn (SaleDocument $record): string => $record->typeLabel()),
@@ -111,6 +130,16 @@ class DocumentsRelationManager extends RelationManager
     protected function getDeleteAuthorizationResponse(Model $record): Response
     {
         return $this->saleUpdateResponse() ?? parent::getDeleteAuthorizationResponse($record);
+    }
+
+    /**
+     * Checklist labels keyed by slug, resolved once for this request.
+     *
+     * @return array<string, string>
+     */
+    private function checklistLabels(): array
+    {
+        return app(SaleDocumentChecklist::class)->slugOptions();
     }
 
     private function saleUpdateResponse(): ?Response
