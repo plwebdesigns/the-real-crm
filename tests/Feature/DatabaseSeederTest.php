@@ -6,15 +6,19 @@ use App\Enums\AnalyticsPeriod;
 use App\Filament\Widgets\PendingPipelineForecastChart;
 use App\Models\IntakeEndpoint;
 use App\Models\Lead;
+use App\Models\LeadActivity;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
+use App\Models\Location;
 use App\Models\Sale;
 use App\Models\SaleDocument;
 use App\Models\SaleStatus;
 use App\Models\Task;
 use App\Models\User;
+use Carbon\CarbonInterface;
 use Database\Seeders\IntakeSeeder;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Storage;
 use Livewire\Livewire;
@@ -327,6 +331,97 @@ class DatabaseSeederTest extends TestCase
         ]);
         $this->assertSame($yearLabels, $lastYear['labels']);
         $this->assertGreaterThan(0, max($lastYear['datasets'][0]['data']));
+    }
+
+    public function test_seeded_leads_spread_speed_to_lead_across_agents_and_sources(): void
+    {
+        $this->fakeSaleDocumentDisk();
+
+        $this->travelTo('2026-12-04 03:00:00');
+
+        $this->seed();
+
+        $agents = User::query()->whereNotNull('location_id')->orderBy('id')->get();
+
+        $this->assertCount(11, $agents);
+
+        foreach ($agents as $agent) {
+            $gaps = $this->seededSpeedGaps($agent);
+
+            $this->assertGreaterThanOrEqual(40, count($gaps), $agent->email);
+            $this->assertTrue(
+                collect($gaps)->contains(fn (int $minutes): bool => $minutes > 0 && $minutes <= 15),
+                "{$agent->email} has no speed-to-lead under 15 minutes.",
+            );
+            $this->assertTrue(
+                collect($gaps)->contains(fn (int $minutes): bool => $minutes >= 60),
+                "{$agent->email} has no speed-to-lead of an hour or more.",
+            );
+        }
+
+        $this->assertGreaterThanOrEqual(
+            6,
+            Lead::query()->whereNotNull('assigned_at')->distinct()->pluck('lead_source_id')->filter()->count(),
+        );
+
+        foreach (['Downtown', 'Westside'] as $name) {
+            $locationId = Location::query()->where('name', $name)->value('id');
+
+            $this->assertGreaterThanOrEqual(
+                150,
+                Lead::query()
+                    ->where('location_id', $locationId)
+                    ->whereNotNull('assigned_at')
+                    ->whereHas('activities', fn (Builder $query): Builder => $query->whereNotNull('user_id'))
+                    ->count(),
+                "{$name} does not have enough assigned leads with a first touch.",
+            );
+            $this->assertGreaterThanOrEqual(
+                1,
+                Lead::query()
+                    ->where('location_id', $locationId)
+                    ->whereNotNull('assigned_at')
+                    ->whereDoesntHave('activities', fn (Builder $query): Builder => $query->whereNotNull('user_id'))
+                    ->count(),
+                "{$name} has no lead still waiting on a first touch.",
+            );
+        }
+    }
+
+    /**
+     * @return list<int>
+     */
+    private function seededSpeedGaps(User $agent): array
+    {
+        $gaps = [];
+        $leads = $agent->leads()
+            ->whereNotNull('leads.assigned_at')
+            ->with([
+                'activities' => function (HasMany $query) use ($agent): void {
+                    $query->where('user_id', $agent->id)
+                        ->orderBy('happened_at')
+                        ->orderBy('id');
+                },
+            ])
+            ->get();
+
+        foreach ($leads as $lead) {
+            $activity = $lead->activities->first();
+            $assignedAt = $lead->assigned_at;
+            $happenedAt = $activity?->happened_at;
+
+            if (! $activity instanceof LeadActivity || ! $assignedAt instanceof CarbonInterface || ! $happenedAt instanceof CarbonInterface) {
+                continue;
+            }
+
+            if ($happenedAt->lessThanOrEqualTo($assignedAt)) {
+                continue;
+            }
+
+            $gaps[] = intdiv($happenedAt->getTimestamp() - $assignedAt->getTimestamp(), 60);
+        }
+
+        return $gaps;
     }
 
     public function test_seeded_closed_sales_include_required_checklist_documents(): void

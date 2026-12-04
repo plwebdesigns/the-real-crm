@@ -8,6 +8,8 @@ use App\Filament\Widgets\Concerns\AppliesAnalyticsLocationFilter;
 use App\Models\Lead;
 use App\Models\Sale;
 use App\Models\User;
+use App\Support\SpeedToLead;
+use App\Support\SpeedToLeadSummary;
 use Carbon\CarbonImmutable;
 use Carbon\CarbonInterface;
 use Filament\Support\Icons\Heroicon;
@@ -54,6 +56,7 @@ class FirmLeadsStatsOverview extends StatsOverviewWidget
             ->inLocation($locationId)
             ->staleWorking()
             ->count();
+        $speed = app(SpeedToLead::class)->summary($user, $locationId, $this->selectedPeriod());
 
         $total = $this->describeAgainstPriorPeriod((float) $current['total'], (float) $previous['total'], 'neutral');
         $working = $this->describeAgainstPriorPeriod((float) $current['working'], (float) $previous['working'], 'neutral');
@@ -99,7 +102,33 @@ class FirmLeadsStatsOverview extends StatsOverviewWidget
                 ->descriptionIcon(Heroicon::OutlinedClock)
                 ->color($staleCount > 0 ? 'warning' : 'gray')
                 ->url($this->leadsIndexUrl('stale')),
+            Stat::make('Speed to lead', $speed->formattedAverage())
+                ->description($this->speedToLeadDescription($speed))
+                ->descriptionIcon(Heroicon::OutlinedClock)
+                ->color($speed->touchedCount > 0 ? 'primary' : 'gray')
+                ->url($this->leadsIndexUrl('all')),
         ];
+    }
+
+    private function speedToLeadDescription(SpeedToLeadSummary $speed): string
+    {
+        $range = $this->selectedPeriod()->description();
+
+        if ($speed->touchedCount === 0) {
+            if ($speed->waitingCount === 0) {
+                return $range.' · No assigned leads';
+            }
+
+            return $range.' · '.$speed->waitingCount.' waiting on a first touch';
+        }
+
+        $median = 'Median '.$speed->formattedMedian();
+
+        if ($speed->waitingCount === 0) {
+            return $range.' · '.$median;
+        }
+
+        return $range.' · '.$median.' · '.$speed->waitingCount.' waiting';
     }
 
     /**

@@ -10,6 +10,7 @@ use App\Models\User;
 use Carbon\CarbonInterface;
 use DateTimeInterface;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\DB;
 
@@ -66,7 +67,78 @@ class LeadSeeder extends Seeder
                 });
 
                 $this->ensureStaleWorkingLeads($user, $leads);
+                $this->seedSpeedToLead($user, $leads);
             });
+    }
+
+    /**
+     * Put assignment a few minutes or a couple of hours before the agent's
+     * first activity, so the analytics demo has a real speed-to-lead spread.
+     * The activity timestamps stay put, including the ones that keep a lead stale.
+     *
+     * @param  Collection<int, Lead>  $leads
+     */
+    private function seedSpeedToLead(User $user, Collection $leads): void
+    {
+        $leads->load([
+            'activities' => function (HasMany $query) use ($user): void {
+                $query->where('user_id', $user->id)
+                    ->orderBy('happened_at')
+                    ->orderBy('id');
+            },
+        ]);
+
+        foreach ($leads as $lead) {
+            $earliest = $lead->activities->first();
+            $happenedAt = $earliest?->happened_at;
+
+            if (! $earliest instanceof LeadActivity || ! $happenedAt instanceof CarbonInterface) {
+                continue;
+            }
+
+            $assignedAt = $this->assignmentBefore($happenedAt, $this->speedToLeadMinutes($lead));
+
+            if (! $assignedAt instanceof CarbonInterface) {
+                continue;
+            }
+
+            $lead->timestamps = false;
+            $lead->forceFill(['assigned_at' => $assignedAt])->save();
+            $lead->timestamps = true;
+        }
+    }
+
+    /**
+     * Stable spread from a few minutes through a couple of hours.
+     */
+    private function speedToLeadMinutes(Lead $lead): int
+    {
+        return match ($lead->id % 6) {
+            0 => 4,
+            1 => 12,
+            2 => 28,
+            3 => 45,
+            4 => 72,
+            default => 150,
+        };
+    }
+
+    /**
+     * A SeedClock instant strictly before the first activity.
+     */
+    private function assignmentBefore(CarbonInterface $happenedAt, int $delayMinutes): ?CarbonInterface
+    {
+        $assignedAt = $this->clock()->at($happenedAt->copy()->subMinutes($delayMinutes));
+
+        if ($assignedAt->greaterThanOrEqualTo($happenedAt)) {
+            $assignedAt = $this->clock()->at($happenedAt->copy()->subMinutes($delayMinutes + 60));
+        }
+
+        if ($assignedAt->greaterThanOrEqualTo($happenedAt)) {
+            return null;
+        }
+
+        return $assignedAt;
     }
 
     /**
