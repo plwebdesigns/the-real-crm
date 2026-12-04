@@ -3,7 +3,9 @@
 namespace Tests\Feature;
 
 use App\Enums\AnalyticsPeriod;
+use App\Filament\Widgets\MyTasksTable;
 use App\Filament\Widgets\PendingPipelineForecastChart;
+use App\Models\ActionPlan;
 use App\Models\IntakeEndpoint;
 use App\Models\Lead;
 use App\Models\LeadActivity;
@@ -167,27 +169,29 @@ class DatabaseSeederTest extends TestCase
         $today = now()->toDateString();
 
         $this->assertCount(11, $agents);
-        $this->assertSame(66, Task::query()->count());
+        $this->assertSame(66, Task::query()->whereNull('action_plan_enrollment_id')->count());
 
         foreach ($agents as $agent) {
-            $this->assertSame(6, $agent->tasks()->count(), $agent->email);
+            $regular = $agent->tasks()->whereNull('action_plan_enrollment_id');
+
+            $this->assertSame(6, (clone $regular)->count(), $agent->email);
             $this->assertSame(
                 1,
-                $agent->tasks()->open()->where('due_at', '<', now()->startOfDay())->count(),
+                (clone $regular)->open()->where('due_at', '<', now()->startOfDay())->count(),
                 "{$agent->email} has no overdue task.",
             );
             $this->assertSame(
                 1,
-                $agent->tasks()->open()->whereDate('due_at', $today)->count(),
+                (clone $regular)->open()->whereDate('due_at', $today)->count(),
                 "{$agent->email} has no task due today.",
             );
             $this->assertSame(
                 2,
-                $agent->tasks()->open()->where('due_at', '>', now()->endOfDay())->count(),
+                (clone $regular)->open()->where('due_at', '>', now()->endOfDay())->count(),
                 "{$agent->email} has no upcoming task.",
             );
-            $this->assertSame(2, $agent->tasks()->completed()->count(), $agent->email);
-            $this->assertSame(2, $agent->tasks()->whereNotNull('sale_id')->count(), $agent->email);
+            $this->assertSame(2, (clone $regular)->completed()->count(), $agent->email);
+            $this->assertSame(2, (clone $regular)->whereNotNull('sale_id')->count(), $agent->email);
         }
 
         $brokenSaleLinks = Task::query()
@@ -204,11 +208,26 @@ class DatabaseSeederTest extends TestCase
         $westsideAdmin = User::query()->where('email', 'westsideadmin@example.com')->firstOrFail();
         $superAdmin = User::query()->where('email', 'superadmin@example.com')->firstOrFail();
 
-        $this->assertSame(36, Task::query()->visibleTo($demo)->count());
-        $this->assertSame(36, Task::query()->visibleTo($downtownAdmin)->count());
+        $this->assertSame(36, Task::query()->visibleTo($demo)->whereNull('action_plan_enrollment_id')->count());
+        $this->assertSame(36, Task::query()->visibleTo($downtownAdmin)->whereNull('action_plan_enrollment_id')->count());
         $this->assertSame(30, Task::query()->visibleTo($westsideAdmin)->count());
-        $this->assertSame(66, Task::query()->visibleTo($superAdmin)->count());
+        $this->assertSame(66, Task::query()->visibleTo($superAdmin)->whereNull('action_plan_enrollment_id')->count());
         $this->assertSame(0, $superAdmin->tasks()->count());
+
+        $planTasks = $demo->tasks()->whereNotNull('action_plan_enrollment_id');
+
+        $this->assertSame(3, (clone $planTasks)->count());
+        $this->assertSame(2, (clone $planTasks)->open()->whereDate('due_at', $today)->count());
+        $this->assertSame(
+            ['Contacted check-in', 'New buyer 14-day'],
+            ActionPlan::query()->orderBy('name')->pluck('name')->all(),
+        );
+
+        Livewire::actingAs($demo)
+            ->test(MyTasksTable::class, ['dueThroughToday' => true])
+            ->assertSee('Due today')
+            ->assertSee('Plan: New buyer 14-day')
+            ->assertSee('Plan: Contacted check-in');
     }
 
     /**

@@ -18,6 +18,9 @@ use Illuminate\Validation\ValidationException;
     'lead_id',
     'sale_id',
     'user_id',
+    'action_plan_enrollment_id',
+    'action_plan_step_id',
+    'needs_admin_assignment',
     'type',
     'due_at',
     'notes',
@@ -30,6 +33,19 @@ class Task extends Model
     use HasFactory;
 
     /**
+     * Plan enrollment sets the assignee itself. The authenticated user must
+     * not replace that choice while the task is being created.
+     */
+    public bool $assigningFromPlan = false;
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'needs_admin_assignment' => false,
+    ];
+
+    /**
      * @return array<string, string>
      */
     protected function casts(): array
@@ -39,13 +55,16 @@ class Task extends Model
             'due_at' => 'datetime',
             'completed_at' => 'datetime',
             'reminder_sent_at' => 'datetime',
+            'needs_admin_assignment' => 'boolean',
         ];
     }
 
     protected static function booted(): void
     {
         static::saving(function (Task $task): void {
-            $task->assignToAuthenticatedUser();
+            if (! $task->assigningFromPlan) {
+                $task->assignToAuthenticatedUser();
+            }
 
             if ($task->exists && ($task->isDirty('due_at') || $task->isDirty('user_id'))) {
                 $task->reminder_sent_at = null;
@@ -117,6 +136,22 @@ class Task extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return BelongsTo<ActionPlanEnrollment, $this>
+     */
+    public function actionPlanEnrollment(): BelongsTo
+    {
+        return $this->belongsTo(ActionPlanEnrollment::class);
+    }
+
+    /**
+     * @return BelongsTo<ActionPlanStep, $this>
+     */
+    public function actionPlanStep(): BelongsTo
+    {
+        return $this->belongsTo(ActionPlanStep::class);
     }
 
     /**
@@ -217,7 +252,21 @@ class Task extends Model
             return;
         }
 
+        if (! $this->exists && $this->action_plan_enrollment_id !== null) {
+            return;
+        }
+
         if ($this->exists) {
+            $wasQueued = (bool) $this->getOriginal('needs_admin_assignment');
+
+            if ($wasQueued && is_numeric($this->user_id)) {
+                if ($user->is_admin || $user->is_super_admin || (int) $this->user_id === $user->id) {
+                    $this->needs_admin_assignment = false;
+
+                    return;
+                }
+            }
+
             $this->user_id = $this->getOriginal('user_id');
 
             return;
@@ -251,7 +300,7 @@ class Task extends Model
         }
 
         if ($this->user_id === null) {
-            if ($this->exists) {
+            if ($this->needs_admin_assignment || $this->exists) {
                 return;
             }
 

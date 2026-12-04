@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\SaleType;
+use App\Support\ActionPlanEnroller;
 use Carbon\CarbonInterface;
 use Database\Factories\LeadFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -64,6 +65,14 @@ class Lead extends Model
             if (! $lead->exists || $lead->isDirty('phone')) {
                 $lead->phone_digits = self::normalizePhone($lead->phone);
             }
+        });
+
+        static::created(function (Lead $lead): void {
+            app(ActionPlanEnroller::class)->queueNewLead($lead);
+        });
+
+        static::updated(function (Lead $lead): void {
+            app(ActionPlanEnroller::class)->handleLeadUpdated($lead);
         });
 
         static::deleting(function (Lead $lead): void {
@@ -164,6 +173,22 @@ class Lead extends Model
     public function tasks(): HasMany
     {
         return $this->hasMany(Task::class);
+    }
+
+    /**
+     * @return HasMany<ActionPlanEnrollment, $this>
+     */
+    public function actionPlanEnrollments(): HasMany
+    {
+        return $this->hasMany(ActionPlanEnrollment::class);
+    }
+
+    /**
+     * @return HasMany<ActionPlanEnrollment, $this>
+     */
+    public function activeActionPlanEnrollments(): HasMany
+    {
+        return $this->actionPlanEnrollments()->active();
     }
 
     /**

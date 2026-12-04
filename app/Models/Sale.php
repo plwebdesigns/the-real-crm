@@ -2,8 +2,10 @@
 
 namespace App\Models;
 
+use App\Enums\ActionPlanEndReason;
 use App\Enums\BrokerageFeeType;
 use App\Enums\SaleType;
+use App\Support\ActionPlanEnroller;
 use Carbon\CarbonInterface;
 use Database\Factories\SaleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -72,6 +74,14 @@ class Sale extends Model
                 $sale->commission_percentage,
             );
             $sale->brokerage_fee = self::brokerageFeeFor($sale->gross_commission);
+        });
+
+        static::created(function (Sale $sale): void {
+            $lead = $sale->lead;
+
+            if ($lead instanceof Lead) {
+                app(ActionPlanEnroller::class)->endActiveForLead($lead, ActionPlanEndReason::Sale);
+            }
         });
 
         static::saved(function (Sale $sale): void {
