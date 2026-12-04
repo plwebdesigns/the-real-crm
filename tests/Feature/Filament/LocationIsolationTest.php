@@ -2,6 +2,8 @@
 
 namespace Tests\Feature\Filament;
 
+use App\Filament\Resources\IntakeEndpoints\IntakeEndpointResource;
+use App\Filament\Resources\IntakeEndpoints\Pages\ListIntakeEndpoints;
 use App\Filament\Resources\Leads\LeadResource;
 use App\Filament\Resources\Leads\Pages\ListLeads;
 use App\Filament\Resources\Sales\Pages\ListSales;
@@ -9,6 +11,7 @@ use App\Filament\Resources\Sales\SaleResource;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\UserResource;
 use App\Filament\Widgets\FirmSalesStatsOverview;
+use App\Models\IntakeEndpoint;
 use App\Models\Lead;
 use App\Models\Location;
 use App\Models\Sale;
@@ -235,5 +238,63 @@ class LocationIsolationTest extends TestCase
         Livewire::actingAs($admin)
             ->test(ListUsers::class)
             ->assertTableFilterHidden('location_id');
+    }
+
+    public function test_location_admin_cannot_open_another_offices_intake_endpoint(): void
+    {
+        $miami = Location::factory()->create();
+        $boston = Location::factory()->create();
+        $admin = User::factory()->admin()->for($miami)->create();
+        $otherEndpoint = IntakeEndpoint::factory()->create([
+            'location_id' => $boston->id,
+        ]);
+
+        $this->actingAs($admin)
+            ->get(IntakeEndpointResource::getUrl('edit', ['record' => $otherEndpoint], isAbsolute: false))
+            ->assertNotFound();
+    }
+
+    public function test_location_admin_does_not_see_another_offices_intake_endpoints(): void
+    {
+        $miami = Location::factory()->create();
+        $boston = Location::factory()->create();
+        $admin = User::factory()->admin()->for($miami)->create();
+        $localEndpoint = IntakeEndpoint::factory()->create([
+            'location_id' => $miami->id,
+        ]);
+        $otherEndpoint = IntakeEndpoint::factory()->create([
+            'location_id' => $boston->id,
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(ListIntakeEndpoints::class)
+            ->assertCanSeeTableRecords([$localEndpoint])
+            ->assertCanNotSeeTableRecords([$otherEndpoint]);
+    }
+
+    public function test_super_admin_sees_intake_endpoints_from_every_office(): void
+    {
+        $miami = Location::factory()->create();
+        $boston = Location::factory()->create();
+        $admin = User::factory()->superAdmin()->create();
+        $miamiEndpoint = IntakeEndpoint::factory()->create([
+            'location_id' => $miami->id,
+        ]);
+        $bostonEndpoint = IntakeEndpoint::factory()->create([
+            'location_id' => $boston->id,
+        ]);
+
+        Livewire::actingAs($admin)
+            ->test(ListIntakeEndpoints::class)
+            ->assertCanSeeTableRecords([$miamiEndpoint, $bostonEndpoint]);
+    }
+
+    public function test_agent_cannot_open_intake_endpoints(): void
+    {
+        $agent = User::factory()->create();
+
+        $this->actingAs($agent)
+            ->get(IntakeEndpointResource::getUrl(isAbsolute: false))
+            ->assertForbidden();
     }
 }

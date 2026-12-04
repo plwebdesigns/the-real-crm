@@ -71,6 +71,16 @@ class UserFactory extends Factory
     }
 
     /**
+     * Skip this agent when intake leads are routed.
+     */
+    public function paused(): static
+    {
+        return $this->state(fn (): array => [
+            'routing_paused' => true,
+        ]);
+    }
+
+    /**
      * Indicate that the user has not chosen a password yet.
      */
     public function withoutChosenPassword(): static

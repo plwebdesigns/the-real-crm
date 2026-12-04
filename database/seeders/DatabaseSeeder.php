@@ -19,6 +19,7 @@ class DatabaseSeeder extends Seeder
             UserSeeder::class,
             LookupSeeder::class,
             LeadSeeder::class,
+            IntakeSeeder::class,
             SaleSeeder::class,
             TaskSeeder::class,
         ]);
