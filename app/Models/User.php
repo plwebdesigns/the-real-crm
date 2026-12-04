@@ -20,7 +20,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\URL;
 
-#[Fillable(['name', 'email', 'password', 'is_admin', 'is_super_admin', 'location_id', 'receives_task_reminder_emails'])]
+#[Fillable(['name', 'email', 'password', 'is_admin', 'is_super_admin', 'location_id', 'receives_task_reminder_emails', 'routing_paused'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser, MustVerifyEmail
 {
@@ -34,6 +34,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         'is_admin' => false,
         'is_super_admin' => false,
         'receives_task_reminder_emails' => false,
+        'routing_paused' => false,
     ];
 
     /**
@@ -50,6 +51,8 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
             'is_admin' => 'boolean',
             'is_super_admin' => 'boolean',
             'receives_task_reminder_emails' => 'boolean',
+            'routing_paused' => 'boolean',
+            'last_assigned_at' => 'datetime',
         ];
     }
 

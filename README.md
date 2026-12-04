@@ -33,7 +33,7 @@ Super admin analytics for every office, with a period and a location filter.
 
 ![Firm analytics](docs/screenshots/analytics.png)
 
-Downtown admin's agent list. All six people are Downtown. Settings for this role is Agents, lead statuses, sale statuses, and lead sources. Locations is on the super admin sidebar.
+Downtown admin's agent list. All six people are Downtown. Settings for this role is Agents, intake endpoints, lead statuses, sale statuses, and lead sources. Locations is on the super admin sidebar.
 
 ![Downtown agents, scoped to one office](docs/screenshots/office-scope.png)
 
@@ -71,17 +71,65 @@ Top agents by closed volume for the selected period. A super admin can include e
 **Tasks**
 Call, email, and text follow-ups on a lead or sale. `tasks:send-due-reminders` is scheduled every 15 minutes. Reminders are queued (the default queue is `database`): an in-app notification for the assignee, and an email when they have opted in. The default mailer is `log`.
 
+**Lead intake**
+Office admins publish an intake endpoint for a lead source. New leads rotate through that office's routing pool. See [Lead intake](#lead-intake) for the queue worker and the curl examples.
+
 **Analytics (admins)**
 Office- or firm-scoped sales and lead totals, a closed-volume chart, per-agent performance, and lead-source revenue. Super admins also get an office comparison and a location filter.
 
 **Settings**
 - Super admin: **Locations** (Downtown, Westside).
-- Any admin: **Agents**, **Lead statuses**, **Sale statuses**, **Lead sources**.
+- Any admin: **Agents**, **Intake endpoints**, **Lead statuses**, **Sale statuses**, **Lead sources**.
 
 Location admins manage people in their own office.
 
 **Roles in short**
 Agents stay in their office's records. Location admins see that office. The super admin has no office and sees all of them.
+
+## Lead intake
+
+An office admin opens **Settings → Intake endpoints**, picks a lead source such as Website, and chooses which agents are in the routing pool. The plain secret is shown once on the edit screen and in a notification. Rotating the secret turns the old one off immediately. Agents cannot open this screen. A super admin sees every office.
+
+The endpoint answers `202` and creates the lead on the queue. A new lead gets the endpoint's office and source, the New status, and a note that says `Inquiry received via <source>`. Active pool members take turns. Paused agents stay in the pool and are skipped. If nobody is available, the lead stays unassigned and the office admins are notified. The assignee gets an in-app notification, an email when they opted in to follow-up emails, and a "Call new lead" task due in five minutes. The same email or phone in that office does not create a second lead: the repeat is logged on the original lead and a follow-up task is opened.
+
+The default queue is `database` and the default mailer is `log`. Nothing is delivered until a worker is running:
+
+```bash
+php artisan queue:work
+```
+
+Failed attempts are retried, then stored in `failed_jobs`.
+
+These demo secrets are fixed sample values for the seeded endpoints, not production credentials.
+
+| Office | URL | Secret |
+|---|---|---|
+| Downtown | `POST /api/intake/11111111-1111-4111-8111-111111111111` | `demo-downtown-intake-secret` |
+| Westside | `POST /api/intake/22222222-2222-4222-8222-222222222222` | `demo-westside-intake-secret` |
+
+Bearer token:
+
+```bash
+curl -X POST "http://127.0.0.1:8000/api/intake/11111111-1111-4111-8111-111111111111" \
+  -H "Authorization: Bearer demo-downtown-intake-secret" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d '{"first_name":"Ada","last_name":"Lovelace","email":"ada@example.com","message":"Looking for a 3 bedroom."}'
+```
+
+HMAC-SHA256 of the raw body, with no bearer token:
+
+```bash
+BODY='{"first_name":"Ada","last_name":"Lovelace","phone":"305-555-0100"}'
+SIG=$(printf '%s' "$BODY" | openssl dgst -sha256 -hmac "demo-downtown-intake-secret" | awk '{print $2}')
+curl -X POST "http://127.0.0.1:8000/api/intake/11111111-1111-4111-8111-111111111111" \
+  -H "X-Intake-Signature: $SIG" \
+  -H "Content-Type: application/json" \
+  -H "Accept: application/json" \
+  -d "$BODY"
+```
+
+Send `external_id` when the vendor already has an id. Posting that same id again returns the original lead and creates nothing new. Email or phone is required. An invalid payload is `422`. A missing or wrong secret is `401`.
 
 ## Tech stack
 
@@ -98,6 +146,8 @@ Versions below are the ones locked in `composer.lock` and `package-lock.json`.
 | Tests and style | PHPUnit 12.5, Laravel Pint 1.30 |
 
 ## Engineering notes
+
+**Lead intake.** `POST /api/intake/{endpoint}` is queued (`ProcessIntakeLead`) and does not use the session. The bearer secret is stored as a SHA-256 hash. The same secret is also encrypted with the application key so an `X-Intake-Signature` HMAC of the raw body can be checked; a one-way hash cannot verify an HMAC. Round-robin locks the routing pool row and advances `assignment_cursor` with a compare-and-swap. `leads.assigned_at` is set when an agent is claimed. Speed-to-lead reporting is not in this version.
 
 **Office scoping.** `User::canAccessLocation()` is the check. `Lead`, `Sale`, `Task`, and `User` expose a `visibleTo` scope, and Filament resources apply it in `app/Filament/Concerns/ScopesRecordsToLocation.php`, so lists never include another office. Policies enforce the same boundary on a single record: `app/Policies/Concerns/AllowsLocationMembers.php` for leads and sales, `app/Policies/UserPolicy.php` for agents, and `app/Policies/Concerns/AllowsSuperAdministrators.php` for locations. A super admin has a null `location_id` and skips the office filter. `tests/Feature/Filament/LocationIsolationTest.php` covers cross-office access.
 

@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Support\Str;
 
 #[Fillable([
     'first_name',
@@ -49,16 +50,49 @@ class Lead extends Model
             'bathrooms' => 'decimal:1',
             'garage' => 'boolean',
             'pool' => 'boolean',
+            'assigned_at' => 'datetime',
         ];
     }
 
     protected static function booted(): void
     {
+        static::saving(function (Lead $lead): void {
+            if (! $lead->exists || $lead->isDirty('email')) {
+                $lead->email_normalized = self::normalizeEmail($lead->email);
+            }
+
+            if (! $lead->exists || $lead->isDirty('phone')) {
+                $lead->phone_digits = self::normalizePhone($lead->phone);
+            }
+        });
+
         static::deleting(function (Lead $lead): void {
             $lead->documents()->get()->each(
                 fn (LeadDocument $document): ?bool => $document->delete(),
             );
         });
+    }
+
+    public static function normalizeEmail(?string $email): ?string
+    {
+        if ($email === null) {
+            return null;
+        }
+
+        $email = Str::lower(trim($email));
+
+        return $email === '' ? null : $email;
+    }
+
+    public static function normalizePhone(?string $phone): ?string
+    {
+        if ($phone === null) {
+            return null;
+        }
+
+        $digits = preg_replace('/\D+/', '', $phone) ?? '';
+
+        return $digits === '' ? null : $digits;
     }
 
     public function getFullNameAttribute(): string
@@ -98,6 +132,14 @@ class Lead extends Model
     public function source(): BelongsTo
     {
         return $this->belongsTo(LeadSource::class, 'lead_source_id');
+    }
+
+    /**
+     * @return BelongsTo<IntakeEndpoint, $this>
+     */
+    public function intakeEndpoint(): BelongsTo
+    {
+        return $this->belongsTo(IntakeEndpoint::class);
     }
 
     /**

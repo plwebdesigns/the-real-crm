@@ -1,0 +1,109 @@
+<?php
+
+namespace Tests\Feature;
+
+use App\Models\IntakeEndpoint;
+use App\Models\Location;
+use App\Models\RoutingPool;
+use App\Models\User;
+use App\Support\LeadRouter;
+use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Tests\TestCase;
+
+class LeadRouterTest extends TestCase
+{
+    use LazilyRefreshDatabase;
+
+    public function test_round_robin_assigns_each_active_agent_in_turn(): void
+    {
+        [$endpoint, $first, $second] = $this->poolWithTwoAgents();
+        $router = app(LeadRouter::class);
+
+        $this->assertTrue($router->claim($endpoint)?->is($first));
+        $this->assertTrue($router->claim($endpoint)?->is($second));
+        $this->assertTrue($router->claim($endpoint)?->is($first));
+        $this->assertNotNull($first->fresh()->last_assigned_at);
+        $this->assertNotNull($second->fresh()->last_assigned_at);
+    }
+
+    public function test_a_concurrent_claim_skips_the_agent_another_request_already_took(): void
+    {
+        $this->travelTo('2026-12-04 15:00:00');
+
+        [$endpoint, $first, $second] = $this->poolWithTwoAgents();
+        $router = app(LeadRouter::class);
+        $router->beforeClaim = function (RoutingPool $pool, User $agent) use ($first): void {
+            RoutingPool::query()->whereKey($pool->id)->update([
+                'assignment_cursor' => $pool->assignment_cursor + 1,
+            ]);
+            $first->forceFill(['last_assigned_at' => now()])->save();
+
+            $this->assertTrue($agent->is($first));
+        };
+
+        $assigned = $router->claim($endpoint);
+
+        $this->assertTrue($assigned?->is($second));
+        $this->assertSame('2026-12-04 15:00:00', $first->fresh()->last_assigned_at?->format('Y-m-d H:i:s'));
+        $this->assertSame('2026-12-04 15:00:00', $second->fresh()->last_assigned_at?->format('Y-m-d H:i:s'));
+        $this->assertSame(2, $endpoint->routingPool->fresh()->assignment_cursor);
+    }
+
+    public function test_paused_agents_are_skipped(): void
+    {
+        [$endpoint, $first, $second] = $this->poolWithTwoAgents();
+        $first->forceFill(['routing_paused' => true])->save();
+        $router = app(LeadRouter::class);
+
+        $this->assertTrue($router->claim($endpoint)?->is($second));
+        $this->assertTrue($router->claim($endpoint)?->is($second));
+        $this->assertNull($first->fresh()->last_assigned_at);
+    }
+
+    public function test_an_agent_from_another_office_is_skipped(): void
+    {
+        [$endpoint, $local, $other] = $this->poolWithTwoAgents();
+        $otherOffice = Location::factory()->create();
+        $other->forceFill(['location_id' => $otherOffice->id])->save();
+        $router = app(LeadRouter::class);
+
+        $this->assertTrue($router->claim($endpoint)?->is($local));
+        $this->assertNull($other->fresh()->last_assigned_at);
+    }
+
+    public function test_an_empty_pool_assigns_nobody(): void
+    {
+        $endpoint = IntakeEndpoint::factory()->create();
+        RoutingPool::factory()->create([
+            'intake_endpoint_id' => $endpoint->id,
+        ]);
+
+        $this->assertNull(app(LeadRouter::class)->claim($endpoint));
+    }
+
+    public function test_a_missing_pool_assigns_nobody(): void
+    {
+        $endpoint = IntakeEndpoint::factory()->create();
+
+        $this->assertNull(app(LeadRouter::class)->claim($endpoint));
+    }
+
+    /**
+     * @return array{0: IntakeEndpoint, 1: User, 2: User}
+     */
+    private function poolWithTwoAgents(): array
+    {
+        $location = Location::factory()->create();
+        $first = User::factory()->for($location)->create();
+        $second = User::factory()->for($location)->create();
+        $endpoint = IntakeEndpoint::factory()->create([
+            'location_id' => $location->id,
+        ]);
+        $pool = RoutingPool::factory()->create([
+            'intake_endpoint_id' => $endpoint->id,
+        ]);
+        $pool->agents()->sync([$first->id, $second->id]);
+
+        return [$endpoint, $first, $second];
+    }
+}

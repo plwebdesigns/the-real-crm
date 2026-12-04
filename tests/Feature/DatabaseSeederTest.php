@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\AnalyticsPeriod;
 use App\Filament\Widgets\PendingPipelineForecastChart;
+use App\Models\IntakeEndpoint;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
@@ -12,6 +13,7 @@ use App\Models\SaleDocument;
 use App\Models\SaleStatus;
 use App\Models\Task;
 use App\Models\User;
+use Database\Seeders\IntakeSeeder;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Illuminate\Support\Facades\Storage;
@@ -53,8 +55,35 @@ class DatabaseSeederTest extends TestCase
             'closed',
             'pending',
         ], SaleStatus::query()->orderBy('slug')->pluck('slug')->all());
-        $this->assertDatabaseCount(Lead::class, 550);
+        $this->assertDatabaseCount(Lead::class, 553);
         $this->assertDatabaseCount(Sale::class, 132);
+    }
+
+    public function test_each_office_has_an_intake_endpoint_and_routed_leads(): void
+    {
+        $this->fakeSaleDocumentDisk();
+
+        $this->seed();
+
+        $downtown = IntakeEndpoint::query()->where('public_id', IntakeSeeder::DOWNTOWN_PUBLIC_ID)->firstOrFail();
+        $westside = IntakeEndpoint::query()->where('public_id', IntakeSeeder::WESTSIDE_PUBLIC_ID)->firstOrFail();
+
+        $this->assertTrue($downtown->matchesBearer(IntakeSeeder::DOWNTOWN_SECRET));
+        $this->assertTrue($westside->matchesBearer(IntakeSeeder::WESTSIDE_SECRET));
+        $this->assertSame('website', $downtown->source->slug);
+        $this->assertSame('website', $westside->source->slug);
+        $this->assertTrue($downtown->routingPool->agents()->where('routing_paused', true)->exists());
+        $this->assertTrue($westside->routingPool->agents()->where('routing_paused', true)->exists());
+
+        $routed = Lead::query()->whereIn('intake_endpoint_id', [$downtown->id, $westside->id])->get();
+
+        $this->assertCount(3, $routed);
+        $this->assertTrue($routed->every(fn (Lead $lead): bool => $lead->assigned_at !== null));
+        $this->assertSame(3, $routed->sum(fn (Lead $lead): int => $lead->activities()->count()));
+        $this->assertSame(
+            'maya.chen@example.com',
+            $routed->firstWhere('email', 'maya.chen@example.com')?->email_normalized,
+        );
     }
 
     public function test_each_agent_has_leads_in_every_quarter_through_the_current_quarter(): void

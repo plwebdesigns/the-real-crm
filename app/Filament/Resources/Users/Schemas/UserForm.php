@@ -46,6 +46,9 @@ class UserForm
                     ->label('Administrator')
                     ->disabled(fn (Get $get): bool => (bool) $get('is_super_admin'))
                     ->dehydrated(),
+                Toggle::make('routing_paused')
+                    ->label('Pause lead routing')
+                    ->helperText('Paused agents stay in a routing pool and do not receive new intake leads.'),
             ]);
     }
 }
