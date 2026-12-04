@@ -33,6 +33,40 @@ class CommissionStatementBuilder
     }
 
     /**
+     * Agent whose statement this viewer may see for the given filter value.
+     *
+     * Agents stay locked to themselves. An office admin with no selection falls
+     * back to themselves. A super admin with no selection returns null so the
+     * page can show an empty state instead of that admin's own statement.
+     */
+    public function agentForStatement(User $viewer, mixed $agentId): ?User
+    {
+        if (! $viewer->is_admin) {
+            return $viewer;
+        }
+
+        if (! is_numeric($agentId)) {
+            if ($viewer->is_super_admin) {
+                return null;
+            }
+
+            return $viewer;
+        }
+
+        $agent = User::query()->find((int) $agentId);
+
+        if (! $agent instanceof User) {
+            return null;
+        }
+
+        if (! $this->viewerCanAccessAgent($viewer, $agent)) {
+            return null;
+        }
+
+        return $agent;
+    }
+
+    /**
      * Closed-sale commission lines for one agent in a period.
      *
      * @return Builder<SaleUser>

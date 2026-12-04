@@ -129,8 +129,113 @@ class CommissionStatementsTest extends TestCase
             ->assertSee('All locations')
             ->assertSee($miami->name)
             ->assertSee('Agent')
+            ->assertSee('Select an agent')
             ->assertSee('This month')
             ->assertSee('Year to date');
+    }
+
+    public function test_super_admin_without_a_selected_agent_sees_an_empty_statement(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $location = Location::factory()->create();
+        $superAdmin = User::factory()->superAdmin()->create(['name' => 'Sam Super']);
+        $agent = User::factory()->for($location)->create(['name' => 'Ada Agent']);
+        $closedStatus = $this->closedStatus();
+
+        $agentSale = $this->closedSale($location, $closedStatus, '400000.00', '2026-06-01', '100 Own St');
+        $this->assignAgent($agentSale, $agent, 100);
+        $superAdminSale = $this->closedSale($location, $closedStatus, '250000.00', '2026-07-01', '900 Super St');
+        $this->assignAgent($superAdminSale, $superAdmin, 100);
+
+        $agentLine = SaleUser::query()->where('sale_id', $agentSale->id)->where('user_id', $agent->id)->firstOrFail();
+        $superAdminLine = SaleUser::query()->where('sale_id', $superAdminSale->id)->where('user_id', $superAdmin->id)->firstOrFail();
+
+        $page = Livewire::actingAs($superAdmin)->test(CommissionStatements::class);
+
+        $page->assertSetStrict('filters.agent_id', null);
+        $this->assertNull($page->instance()->selectedAgent());
+
+        Livewire::actingAs($superAdmin)
+            ->test(CommissionStatementTable::class, [
+                'pageFilters' => $page->get('filters'),
+            ])
+            ->assertSee('Select an agent to view their commission statement')
+            ->assertDontSee('Commission statement · Sam Super')
+            ->assertDontSee('100 Own St')
+            ->assertDontSee('900 Super St')
+            ->assertCountTableRecords(0)
+            ->assertCanNotSeeTableRecords([$agentLine, $superAdminLine])
+            ->assertActionHidden(TestAction::make('export')->table())
+            ->assertActionHidden(TestAction::make('email')->table());
+    }
+
+    public function test_super_admin_sees_an_agents_lines_after_selecting_them(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $location = Location::factory()->create();
+        $superAdmin = User::factory()->superAdmin()->create(['name' => 'Sam Super']);
+        $agent = User::factory()->for($location)->create(['name' => 'Ada Agent']);
+        $partner = User::factory()->for($location)->create(['name' => 'Pat Partner']);
+        $closedStatus = $this->closedStatus();
+
+        $agentSale = $this->closedSale($location, $closedStatus, '400000.00', '2026-06-01', '100 Own St');
+        $this->assignAgent($agentSale, $agent, 100);
+        $partnerSale = $this->closedSale($location, $closedStatus, '500000.00', '2026-07-01', '200 Partner St');
+        $this->assignAgent($partnerSale, $partner, 100);
+        $superAdminSale = $this->closedSale($location, $closedStatus, '250000.00', '2026-08-01', '900 Super St');
+        $this->assignAgent($superAdminSale, $superAdmin, 100);
+
+        $line = SaleUser::query()->where('sale_id', $agentSale->id)->where('user_id', $agent->id)->firstOrFail();
+
+        $page = Livewire::actingAs($superAdmin)
+            ->test(CommissionStatements::class)
+            ->set('filters.agent_id', $agent->id);
+
+        $this->assertSame($agent->id, $page->instance()->selectedAgent()?->id);
+
+        Livewire::actingAs($superAdmin)
+            ->test(CommissionStatementTable::class, [
+                'pageFilters' => $page->get('filters'),
+            ])
+            ->assertCanSeeTableRecords([$line])
+            ->assertSee('100 Own St')
+            ->assertSee('Commission statement · Ada Agent')
+            ->assertDontSee('200 Partner St')
+            ->assertDontSee('900 Super St')
+            ->assertDontSee('Select an agent to view their commission statement')
+            ->assertActionVisible(TestAction::make('export')->table())
+            ->assertActionVisible(TestAction::make('email')->table());
+    }
+
+    public function test_office_admin_statement_defaults_to_their_own_lines(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $location = Location::factory()->create();
+        $admin = User::factory()->admin()->for($location)->create(['name' => 'Olivia Office']);
+        $sale = $this->closedSale($location, $this->closedStatus(), '400000.00', '2026-06-01', '100 Own St');
+        $this->assignAgent($sale, $admin, 100);
+        $line = SaleUser::query()->where('sale_id', $sale->id)->where('user_id', $admin->id)->firstOrFail();
+
+        $page = Livewire::actingAs($admin)->test(CommissionStatements::class);
+
+        $page->assertSet('filters.agent_id', $admin->id);
+        $this->assertSame($admin->id, $page->instance()->selectedAgent()?->id);
+
+        Livewire::actingAs($admin)
+            ->test(CommissionStatementTable::class, [
+                'pageFilters' => [
+                    'period' => AnalyticsPeriod::YearToDate->value,
+                ],
+            ])
+            ->assertCanSeeTableRecords([$line])
+            ->assertSee('100 Own St')
+            ->assertSee('Commission statement · Olivia Office')
+            ->assertDontSee('Select an agent to view their commission statement')
+            ->assertActionVisible(TestAction::make('export')->table())
+            ->assertActionVisible(TestAction::make('email')->table());
     }
 
     public function test_statement_exports_a_csv(): void

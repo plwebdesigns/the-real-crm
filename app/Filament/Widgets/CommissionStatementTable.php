@@ -81,12 +81,12 @@ class CommissionStatementTable extends TableWidget
                 Action::make('export')
                     ->label('Download CSV')
                     ->icon(Heroicon::OutlinedArrowDownTray)
-                    ->disabled(fn (): bool => $this->selectedAgent() === null)
+                    ->visible(fn (): bool => $this->selectedAgent() instanceof User)
                     ->action(fn (): StreamedResponse => $this->exportCsv()),
                 Action::make('email')
                     ->label('Email statement')
                     ->icon(Heroicon::OutlinedEnvelope)
-                    ->disabled(fn (): bool => $this->selectedAgent() === null)
+                    ->visible(fn (): bool => $this->selectedAgent() instanceof User)
                     ->requiresConfirmation()
                     ->modalHeading('Email commission statement')
                     ->modalDescription(fn (): string => $this->emailConfirmationDescription())
@@ -94,6 +94,11 @@ class CommissionStatementTable extends TableWidget
                         $this->emailStatement();
                     }),
             ])
+            ->emptyStateHeading(fn (): string => $this->emptyStateHeading())
+            ->emptyStateDescription(fn (): ?string => $this->emptyStateDescription())
+            ->emptyStateIcon(fn (): Heroicon => $this->isWaitingForAgentSelection()
+                ? Heroicon::OutlinedUser
+                : Heroicon::OutlinedBanknotes)
             ->paginated([10, 25, 50]);
     }
 
@@ -106,6 +111,31 @@ class CommissionStatementTable extends TableWidget
         }
 
         return "Commission statement · {$agent->name}";
+    }
+
+    private function emptyStateHeading(): string
+    {
+        if ($this->isWaitingForAgentSelection()) {
+            return 'Select an agent to view their commission statement';
+        }
+
+        return 'No closed sales';
+    }
+
+    private function emptyStateDescription(): ?string
+    {
+        if ($this->isWaitingForAgentSelection()) {
+            return null;
+        }
+
+        return 'Closed sales in this period will show up here.';
+    }
+
+    private function isWaitingForAgentSelection(): bool
+    {
+        $agentId = is_array($this->pageFilters) ? ($this->pageFilters['agent_id'] ?? null) : null;
+
+        return ! $this->selectedAgent() instanceof User && ! is_numeric($agentId);
     }
 
     private function description(): ?string
@@ -195,26 +225,8 @@ class CommissionStatementTable extends TableWidget
             return null;
         }
 
-        if (! $viewer->is_admin) {
-            return $viewer;
-        }
+        $agentId = is_array($this->pageFilters) ? ($this->pageFilters['agent_id'] ?? null) : null;
 
-        $agentId = $this->pageFilters['agent_id'] ?? null;
-
-        if (! is_numeric($agentId)) {
-            return $viewer;
-        }
-
-        $agent = User::query()->find((int) $agentId);
-
-        if (! $agent instanceof User) {
-            return null;
-        }
-
-        if (! app(CommissionStatementBuilder::class)->viewerCanAccessAgent($viewer, $agent)) {
-            return null;
-        }
-
-        return $agent;
+        return app(CommissionStatementBuilder::class)->agentForStatement($viewer, $agentId);
     }
 }

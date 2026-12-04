@@ -54,7 +54,7 @@ class CommissionStatements extends Dashboard
                 $filters['agent_id'] = $user->id;
                 $changed = true;
             }
-        } elseif ($user instanceof User && ! isset($filters['agent_id'])) {
+        } elseif ($user instanceof User && ! $user->is_super_admin && ! isset($filters['agent_id'])) {
             $filters['agent_id'] = $user->id;
             $changed = true;
         }
@@ -93,7 +93,12 @@ class CommissionStatements extends Dashboard
                     ->label('Agent')
                     ->options(fn (): array => $this->agentOptions())
                     ->searchable()
-                    ->selectablePlaceholder(false)
+                    ->placeholder('Select an agent')
+                    ->selectablePlaceholder(function (): bool {
+                        $user = auth()->user();
+
+                        return $user instanceof User && $user->is_super_admin;
+                    })
                     ->native(false)
                     ->visible(function (): bool {
                         $user = auth()->user();
@@ -168,27 +173,9 @@ class CommissionStatements extends Dashboard
             return null;
         }
 
-        if (! $user->is_admin) {
-            return $user;
-        }
+        $agentId = is_array($this->filters) ? ($this->filters['agent_id'] ?? null) : null;
 
-        $agentId = $this->filters['agent_id'] ?? null;
-
-        if (! is_numeric($agentId)) {
-            return null;
-        }
-
-        $agent = User::query()->find((int) $agentId);
-
-        if (! $agent instanceof User) {
-            return null;
-        }
-
-        if (! app(CommissionStatementBuilder::class)->viewerCanAccessAgent($user, $agent)) {
-            return null;
-        }
-
-        return $agent;
+        return app(CommissionStatementBuilder::class)->agentForStatement($user, $agentId);
     }
 
     public function selectedLocationId(): ?int
