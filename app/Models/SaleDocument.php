@@ -13,6 +13,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 #[Fillable([
     'sale_id',
     'user_id',
+    'checklist_item_slug',
     'disk',
     'path',
     'original_name',

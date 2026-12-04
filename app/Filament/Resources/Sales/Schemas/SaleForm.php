@@ -7,15 +7,18 @@ use App\Models\Sale;
 use App\Models\SaleStatus;
 use App\Models\SaleUser;
 use App\Models\User;
+use App\Support\SaleDocumentChecklist;
 use Closure;
 use Filament\Forms\Components\DatePicker;
 use Filament\Forms\Components\Repeater;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
+use Filament\Schemas\Components\Callout;
 use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Components\Utilities\Set;
 use Filament\Schemas\Schema;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\HtmlString;
 
 class SaleForm
 {
@@ -59,7 +62,23 @@ class SaleForm
                     ->searchable()
                     ->preload()
                     ->required()
-                    ->live(),
+                    ->live()
+                    ->rule(function (Select $component): Closure {
+                        return function (string $attribute, mixed $value, Closure $fail) use ($component): void {
+                            $record = $component->getRecord();
+                            $sale = $record instanceof Sale ? $record : new Sale;
+                            $message = app(SaleDocumentChecklist::class)->validationMessage($sale, $value);
+
+                            if (is_string($message)) {
+                                $fail($message);
+                            }
+                        };
+                    }),
+                Callout::make(fn (Get $get, ?Sale $record): string => self::checklistHeading($get, $record))
+                    ->description(fn (Get $get, ?Sale $record): HtmlString|string => self::checklistDescription($get, $record))
+                    ->warning()
+                    ->visible(fn (Get $get, ?Sale $record): bool => self::checklistHasGaps($get, $record))
+                    ->columnSpanFull(),
                 TextInput::make('street_address')
                     ->required()
                     ->maxLength(255),
@@ -199,6 +218,48 @@ class SaleForm
             ->whereKey($statusId)
             ->where('slug', 'closed')
             ->exists();
+    }
+
+    private static function checklistHeading(Get $get, ?Sale $record): string
+    {
+        $checklist = app(SaleDocumentChecklist::class);
+        $sale = $record instanceof Sale ? $record : new Sale;
+        $statusId = $get('sale_status_id');
+
+        if ($checklist->missingRequired($sale, $statusId)->isNotEmpty()) {
+            return 'Required documents missing';
+        }
+
+        return 'Recommended documents';
+    }
+
+    private static function checklistDescription(Get $get, ?Sale $record): HtmlString|string
+    {
+        $checklist = app(SaleDocumentChecklist::class);
+        $sale = $record instanceof Sale ? $record : new Sale;
+        $lines = $checklist->summaryLines($sale, $get('sale_status_id'));
+
+        if ($lines === []) {
+            return '';
+        }
+
+        $items = collect($lines)
+            ->map(fn (string $line): string => '<li>'.e($line).'</li>')
+            ->implode('');
+
+        return new HtmlString(
+            '<p class="mb-2">Tag uploads on the Documents tab with these checklist items.</p><ul class="list-disc ps-5">'.$items.'</ul>',
+        );
+    }
+
+    private static function checklistHasGaps(Get $get, ?Sale $record): bool
+    {
+        $checklist = app(SaleDocumentChecklist::class);
+        $sale = $record instanceof Sale ? $record : new Sale;
+        $statusId = $get('sale_status_id');
+
+        return $checklist->missingRequired($sale, $statusId)->isNotEmpty()
+            || $checklist->missingOptional($sale, $statusId)->isNotEmpty();
     }
 
     private static function updateCalculatedCommissions(Set $set, Get $get): void

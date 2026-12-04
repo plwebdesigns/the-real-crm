@@ -5,10 +5,12 @@ namespace App\Filament\Resources\Sales\RelationManagers;
 use App\Models\Sale;
 use App\Models\SaleDocument;
 use App\Models\User;
+use App\Support\SaleDocumentChecklist;
 use Closure;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
 use Filament\Forms\Components\FileUpload;
+use Filament\Forms\Components\Select;
 use Filament\Resources\RelationManagers\RelationManager;
 use Filament\Schemas\Schema;
 use Filament\Tables\Columns\TextColumn;
@@ -50,6 +52,12 @@ class DocumentsRelationManager extends RelationManager
     {
         return $schema
             ->components([
+                Select::make('checklist_item_slug')
+                    ->label('Checklist item')
+                    ->options(fn (): array => app(SaleDocumentChecklist::class)->slugOptions())
+                    ->searchable()
+                    ->nullable()
+                    ->helperText('Optional. Tag this upload so it counts toward the deal checklist.'),
                 FileUpload::make('path')
                     ->label('Document')
                     ->disk('local')
@@ -74,6 +82,15 @@ class DocumentsRelationManager extends RelationManager
                     ->label('Document')
                     ->url(fn (SaleDocument $record): string => $record->viewUrl())
                     ->openUrlInNewTab(),
+                TextColumn::make('checklist_item_slug')
+                    ->label('Checklist')
+                    ->formatStateUsing(function (?string $state): string {
+                        if (! filled($state)) {
+                            return '—';
+                        }
+
+                        return app(SaleDocumentChecklist::class)->slugOptions()[$state] ?? $state;
+                    }),
                 TextColumn::make('mime_type')
                     ->label('Type')
                     ->formatStateUsing(fn (SaleDocument $record): string => $record->typeLabel()),
