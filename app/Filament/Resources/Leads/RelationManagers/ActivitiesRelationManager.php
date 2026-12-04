@@ -3,7 +3,9 @@
 namespace App\Filament\Resources\Leads\RelationManagers;
 
 use App\Filament\Resources\Leads\Schemas\LeadActivityForm;
+use App\Filament\TruncatedTextColumn;
 use App\Models\Lead;
+use App\Models\LeadActivity;
 use App\Models\User;
 use Filament\Actions\CreateAction;
 use Filament\Actions\DeleteAction;
@@ -63,9 +65,14 @@ class ActivitiesRelationManager extends RelationManager
                     ->badge(),
                 TextColumn::make('user.name')
                     ->label('User'),
-                TextColumn::make('body')
-                    ->limit(80)
-                    ->wrap(),
+                TruncatedTextColumn::make(
+                    'body',
+                    function (LeadActivity $record): string {
+                        $label = $record->type->getLabel();
+
+                        return is_string($label) && $label !== '' ? $label : 'Activity';
+                    },
+                ),
             ])
             ->defaultSort('happened_at', 'desc')
             ->headerActions([
