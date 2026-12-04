@@ -284,6 +284,28 @@ class SaleResourceTest extends TestCase
         $this->assertSame('2026-03-15', $sale->closed_at?->toDateString());
     }
 
+    public function test_pending_sale_can_be_created_with_an_expected_close_date(): void
+    {
+        [$agent, $lead, $assignedAgent] = $this->saleFormActors();
+        $status = SaleStatus::factory()->create([
+            'name' => 'Pending',
+            'slug' => 'pending',
+        ]);
+
+        Livewire::actingAs($agent)
+            ->test(CreateSale::class)
+            ->fillForm($this->validSaleForm($lead, $status, $assignedAgent, [
+                'expected_close_at' => '2026-11-20',
+            ]))
+            ->call('create')
+            ->assertHasNoFormErrors();
+
+        $sale = Sale::query()->where('street_address', '123 Main St')->first();
+
+        $this->assertNotNull($sale);
+        $this->assertSame('2026-11-20', $sale->expected_close_at?->toDateString());
+    }
+
     public function test_updating_a_sale_to_closed_requires_a_closed_at_date(): void
     {
         $location = Location::factory()->create();

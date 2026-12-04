@@ -10,6 +10,7 @@ use App\Filament\Widgets\FirmSalesStatsOverview;
 use App\Filament\Widgets\LeadSourcePerformanceTable;
 use App\Filament\Widgets\LeadTypePerformanceTable;
 use App\Filament\Widgets\LocationPerformanceTable;
+use App\Filament\Widgets\PendingPipelineForecastChart;
 use App\Models\Location;
 use App\Models\User;
 use BackedEnum;
@@ -98,6 +99,7 @@ class Analytics extends Dashboard
             FirmSalesStatsOverview::class,
             FirmLeadsStatsOverview::class,
             ClosedVolumeChart::class,
+            PendingPipelineForecastChart::class,
             ...($this->showsLocationComparison() ? [LocationPerformanceTable::class] : []),
             LeadTypePerformanceTable::class,
             AgentPerformanceTable::class,

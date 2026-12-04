@@ -29,6 +29,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'gross_commission',
     'brokerage_fee',
     'closed_at',
+    'expected_close_at',
 ])]
 class Sale extends Model
 {
@@ -47,6 +48,7 @@ class Sale extends Model
             'gross_commission' => 'decimal:2',
             'brokerage_fee' => 'decimal:2',
             'closed_at' => 'date',
+            'expected_close_at' => 'date',
         ];
     }
 
@@ -234,6 +236,19 @@ class Sale extends Model
             'status',
             fn (Builder $status): Builder => $status->where('slug', 'pending'),
         );
+    }
+
+    /**
+     * @param  Builder<Sale>  $query
+     * @return Builder<Sale>
+     */
+    #[Scope]
+    protected function expectedToCloseBetween(Builder $query, CarbonInterface $start, CarbonInterface $end): Builder
+    {
+        return $query
+            ->pending()
+            ->whereDate($query->qualifyColumn('expected_close_at'), '>=', $start->toDateString())
+            ->whereDate($query->qualifyColumn('expected_close_at'), '<=', $end->toDateString());
     }
 
     /**

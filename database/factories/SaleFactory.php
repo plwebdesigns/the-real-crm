@@ -53,6 +53,7 @@ class SaleFactory extends Factory
             'price' => fake()->numberBetween(150000, 1500000),
             'commission_percentage' => '3.0',
             'closed_at' => null,
+            'expected_close_at' => null,
         ];
     }
 

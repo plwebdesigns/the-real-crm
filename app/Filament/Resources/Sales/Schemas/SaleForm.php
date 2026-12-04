@@ -108,6 +108,9 @@ class SaleForm
                     ->dehydrated(false),
                 DatePicker::make('closed_at')
                     ->required(fn (Get $get): bool => self::isClosedStatus($get('sale_status_id'))),
+                DatePicker::make('expected_close_at')
+                    ->label('Expected close')
+                    ->helperText('Optional. Used for the pending pipeline forecast.'),
                 Repeater::make('agentAssignments')
                     ->label('Agents')
                     ->relationship()
