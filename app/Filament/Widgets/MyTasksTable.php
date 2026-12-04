@@ -3,6 +3,7 @@
 namespace App\Filament\Widgets;
 
 use App\Filament\Resources\Tasks\TaskResource;
+use App\Filament\TruncatedTextColumn;
 use App\Models\Task;
 use App\Models\User;
 use Filament\Actions\EditAction;
@@ -42,9 +43,10 @@ class MyTasksTable extends TableWidget
                     ->formatStateUsing(
                         fn (?string $state, Task $record): string => $record->lead?->full_name ?? '',
                     ),
-                TextColumn::make('notes')
-                    ->limit($this->dueThroughToday ? 48 : 80)
-                    ->wrap(),
+                TruncatedTextColumn::make(
+                    'notes',
+                    fn (Task $record): string => TaskResource::getRecordTitle($record->loadMissing('lead')) ?? 'Follow-up',
+                ),
             ])
             ->defaultSort('due_at')
             ->recordActions([

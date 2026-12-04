@@ -3,6 +3,8 @@
 namespace App\Filament\Resources\Tasks\Tables;
 
 use App\Enums\TaskType;
+use App\Filament\Resources\Tasks\TaskResource;
+use App\Filament\TruncatedTextColumn;
 use App\Models\Task;
 use App\Models\User;
 use Filament\Actions\Action;
@@ -52,10 +54,10 @@ class TasksTable
                     ->visible($showSale),
                 TextColumn::make('user.name')
                     ->label('Assignee'),
-                TextColumn::make('notes')
-                    ->limit(80)
-                    ->wrap()
-                    ->searchable(),
+                TruncatedTextColumn::make(
+                    'notes',
+                    fn (Task $record): string => TaskResource::getRecordTitle($record->loadMissing('lead')) ?? 'Follow-up',
+                )->searchable(),
                 TextColumn::make('completed_at')
                     ->dateTime()
                     ->sortable()
