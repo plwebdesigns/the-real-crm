@@ -139,6 +139,20 @@ curl -X POST "http://127.0.0.1:8000/api/intake/11111111-1111-4111-8111-111111111
 
 Send `external_id` when the vendor already has an id. Posting that same id again returns the original lead and creates nothing new. Email or phone is required. An invalid payload is `422`. A missing or wrong secret is `401`.
 
+## Import leads
+
+An office manager opens **Leads → Import** and uploads a UTF-8 CSV, up to 10 MB and 10,000 rows. A broker or super admin picks the office first. Agents cannot import. The file is stored on the private disk. Column mapping can start from a saved preset or from **The Real CRM**, **Follow Up Boss (All Columns)**, or **BoldTrail / kvCORE**. Real exports sometimes use a slightly different header; unmapped columns are ignored, and the mapping can be saved for that office.
+
+The preview counts rows that will be created, rows that fail validation, and duplicates, including soft-deleted leads. Nothing is written until the preview is confirmed. Duplicates are skipped unless the importer chooses update. A skipped trashed lead stays in the trash. Update restores a trashed match and then writes the mapped fields. Unknown statuses and sources fail that row. Blank cells use the default status (New) and the **CSV Import** source.
+
+Assignment is either a column (agent email, or a unique name in the office) or round-robin through agents picked for the batch. Round-robin uses the same compare-and-swap cursor as intake, so two workers cannot take the same turn. Paused and deactivated agents are not in the round-robin list. A named column may still assign a paused agent. Deactivated, unknown, and ambiguous agents leave the lead unassigned and record a warning. The import does not create the intake "Call new lead" task. Agent notifications and action-plan enrollment are off unless the importer turns them on. Enrollment applies only to leads the batch creates.
+
+The run is queued in chunks of 200. The importer gets an in-app notice when it finishes, and can download a CSV of the row results. **Import history** lists the batch. Undo soft-deletes leads that batch created, unless a sale was added later, restores mapped fields from a snapshot unless someone edited them again, and removes the activities and plan tasks that batch wrote.
+
+Sample files are in [`docs/imports`](docs/imports). `the-real-crm-leads.csv` includes a repeated email, the address `trashed@example.com` (soft-delete a lead with that email before importing to see a trashed duplicate), a status the CRM does not have, and a row with no email or phone. The other two samples use the header names from the vendor articles: [Follow Up Boss export](https://help.followupboss.com/hc/en-us/articles/360015269133-Export-Contacts-to-a-Spreadsheet) and [BoldTrail import and export](https://help.insiderealestate.com/en/articles/3330181-boldtrail-importing-exporting-your-contacts). Follow Up Boss does not document how the latest 50 notes are packed into a cell. This import treats `Notes 1`, `Calls 1`, and `Texts 1` as separate activities, and splits one cell into several activities when blocks are separated by a blank line. BoldTrail status names such as "New Lead" fail until they match a status in the CRM or the cell is left blank so the default applies.
+
+The server's upload limit has to allow a 10 MB request. The default queue is `database`, so a worker has to be running (`php artisan queue:work`) before a confirmed import finishes.
+
 ## Action plans
 
 An office manager opens **Settings → Action plans** and adds ordered steps. A broker can change every plan, including firm-wide ones, and can enroll a lead. Each step is a call, email, or text, due a number of hours or days after the lead is enrolled. The note can include `{first_name}` and `{source}`. Those are filled in once, when the tasks are created. Editing a step later does not change tasks that already exist.

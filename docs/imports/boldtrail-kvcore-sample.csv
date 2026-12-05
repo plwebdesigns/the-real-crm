@@ -1,0 +1,6 @@
+First Name,Last Name,Email,Second Email,Status,Source,Deal Type,Cell,Home Phone,Work Phone,Assigned Agent Name,Primary City,Primary State,Primary Beds,Agent Notes,Note,Hashtags
+Maya,Chen,maya@example.com,maya.alt@example.com,New,Website,Buyer,305-555-0160,305-555-0161,305-555-0162,Ada Agent,Miami,FL,3,Called about a condo,Likes the yard,#buyer
+Sam,Lee,sam.bt@example.com,,New Lead,Zillow,Renter,305-555-0163,,,,Westside,FL,2,"Asked about rentals.
+
+Wants a pet-friendly building.",,#renter
+Olivia,Brown,,olivia.alt@example.com,Contacted,Referral,Vendor,,,305-555-0164,Olivia Agent,Austin,TX,4,Vendor introduction,Met at a mixer,#vendor

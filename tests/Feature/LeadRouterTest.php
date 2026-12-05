@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Enums\UserRole;
 use App\Models\IntakeEndpoint;
+use App\Models\LeadImport;
 use App\Models\Location;
 use App\Models\RoutingPool;
 use App\Models\User;
@@ -110,6 +111,45 @@ class LeadRouterTest extends TestCase
         ]);
 
         $this->assertNull(app(LeadRouter::class)->claim($endpoint));
+    }
+
+    public function test_import_round_robin_rotates_eligible_agents_and_a_lost_race_skips_ahead(): void
+    {
+        $location = Location::factory()->create();
+        $first = User::factory()->for($location)->create();
+        $second = User::factory()->for($location)->create();
+        $paused = User::factory()->paused()->for($location)->create();
+        $manager = User::factory()->officeManager()->for($location)->create();
+        $import = LeadImport::factory()->create([
+            'location_id' => $location->id,
+            'assignment_cursor' => 0,
+        ]);
+        $agents = collect([$paused, $manager, $first, $second]);
+        $router = app(LeadRouter::class);
+
+        $claimed = $router->claimFromAgents($agents, $import);
+        $this->assertTrue(
+            $claimed?->is($first),
+            'claimed '.($claimed?->id ?? 'nobody').' expected '.$first->id.' second '.$second->id.' paused '.$paused->id,
+        );
+        $this->assertTrue($router->claimFromAgents($agents, $import)?->is($second));
+        $this->assertTrue($router->claimFromAgents($agents, $import)?->is($first));
+        $this->assertNull($paused->fresh()->last_assigned_at);
+
+        LeadImport::query()->whereKey($import->id)->update(['assignment_cursor' => 0]);
+        $router->beforeImportClaim = function (LeadImport $batch, User $agent) use ($first, $second): void {
+            LeadImport::query()->whereKey($batch->id)->update([
+                'assignment_cursor' => $batch->assignment_cursor + 1,
+            ]);
+
+            $this->assertTrue(
+                $agent->is($first),
+                'race saw '.$agent->id.' cursor '.$batch->assignment_cursor.' first '.$first->id.' second '.$second->id,
+            );
+        };
+
+        $this->assertTrue($router->claimFromAgents(collect([$first, $second]), $import)?->is($second));
+        $this->assertSame(2, $import->fresh()->assignment_cursor);
     }
 
     public function test_a_missing_pool_assigns_nobody(): void

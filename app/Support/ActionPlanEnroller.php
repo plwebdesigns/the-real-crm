@@ -32,10 +32,48 @@ use Illuminate\Validation\ValidationException;
  */
 class ActionPlanEnroller
 {
+    /**
+     * CSV import turns this on so a historical file does not enroll leads.
+     * Intake and the lead form leave it off.
+     */
+    private static bool $suppressAutomaticEnrollment = false;
+
     public function __construct(private PendingActionPlanEnrollments $pending) {}
+
+    public function suppressAutomaticEnrollment(bool $suppress = true): void
+    {
+        self::$suppressAutomaticEnrollment = $suppress;
+    }
+
+    public function automaticEnrollmentSuppressed(): bool
+    {
+        return self::$suppressAutomaticEnrollment;
+    }
+
+    /**
+     * @template T
+     *
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public function withoutAutomaticEnrollment(callable $callback): mixed
+    {
+        $previous = self::$suppressAutomaticEnrollment;
+        self::$suppressAutomaticEnrollment = true;
+
+        try {
+            return $callback();
+        } finally {
+            self::$suppressAutomaticEnrollment = $previous;
+        }
+    }
 
     public function queueNewLead(Lead $lead): void
     {
+        if (self::$suppressAutomaticEnrollment) {
+            return;
+        }
+
         $leadId = (int) $lead->getKey();
         $this->pending->add($leadId);
 
@@ -72,6 +110,10 @@ class ActionPlanEnroller
 
     public function handleLeadUpdated(Lead $lead): void
     {
+        if (self::$suppressAutomaticEnrollment) {
+            return;
+        }
+
         if ($lead->trashed()) {
             return;
         }

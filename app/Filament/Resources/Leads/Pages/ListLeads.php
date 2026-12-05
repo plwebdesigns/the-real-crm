@@ -2,7 +2,9 @@
 
 namespace App\Filament\Resources\Leads\Pages;
 
+use App\Filament\Pages\ImportLeads;
 use App\Filament\Resources\Leads\LeadResource;
+use App\Models\Lead;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
@@ -17,6 +19,11 @@ class ListLeads extends ListRecords
     protected function getHeaderActions(): array
     {
         return [
+            Action::make('import')
+                ->label('Import')
+                ->icon(Heroicon::OutlinedArrowUpTray)
+                ->url(ImportLeads::getUrl(isAbsolute: false))
+                ->visible(fn (): bool => auth()->user()?->can('import', Lead::class) ?? false),
             Action::make('board')
                 ->label('Board view')
                 ->icon(Heroicon::OutlinedViewColumns)
