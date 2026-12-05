@@ -68,6 +68,13 @@ Office managers, brokers, and super admins can move a lead to the trash and rest
 **Sales**
 One sale per lead. Price and commission percent calculate gross commission, then a **$250 fixed brokerage fee** (`BROKERAGE_FEE` and `BROKERAGE_FEE_TYPE`, fixed or percent), then agent splits that must total 100%. Closed sales require a close date. Sales can hold documents.
 
+**Milestones and calendar**
+A pending sale gets the office's default milestone template the first time a contract date is saved. Each step is a number of days before or after the contract date or the expected close. Open steps that still use that offset move when either date changes. A completed step, a skipped step, or a date someone typed by hand stays put. Closing the sale completes the Closing step. Cancelling it skips the steps that are still open. Every dated step is also a Deadline task, so `tasks:send-due-reminders` covers it. A closed or cancelled sale stops those reminders. Today lists milestones due on or before today, plus the viewer's showings from earlier today through the next seven days.
+
+Calendar is in the sidebar for agents, office managers, brokers, and super admins. A super admin does not get Today, and does get Calendar. Agents see closings, milestone dates, and showings for the sales and leads they can already open. Office managers see their office. Brokers and super admins see the firm and can filter by office. Pipeline lists pending sales with the contract date, expected close, next open milestone, and how many steps are overdue.
+
+Office managers edit the template for their office under Settings. Brokers and super admins edit every office. The seeded steps, which an office can change, are under contract (contract date +0), inspection (+10), appraisal (+14), financing contingency (+21), clear to close (expected close −3), and closing (0). Showings are logged on the lead. Neither a milestone change nor a sale status change starts an action plan.
+
 **Leaderboard**
 Top agents by closed volume for the selected period. A broker or super admin can include every office. Everyone else sees their own office.
 

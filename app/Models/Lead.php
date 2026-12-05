@@ -225,6 +225,14 @@ class Lead extends Model
     }
 
     /**
+     * @return HasMany<Showing, $this>
+     */
+    public function showings(): HasMany
+    {
+        return $this->hasMany(Showing::class)->orderBy('starts_at')->orderBy('id');
+    }
+
+    /**
      * @return HasMany<ActionPlanEnrollment, $this>
      */
     public function actionPlanEnrollments(): HasMany

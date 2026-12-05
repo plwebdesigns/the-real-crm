@@ -9,6 +9,7 @@ use App\Filament\Resources\Leads\Pages\LeadBoard;
 use App\Filament\Resources\Leads\Pages\ListLeads;
 use App\Filament\Resources\Leads\RelationManagers\ActivitiesRelationManager;
 use App\Filament\Resources\Leads\RelationManagers\DocumentsRelationManager;
+use App\Filament\Resources\Leads\RelationManagers\ShowingsRelationManager;
 use App\Filament\Resources\Leads\RelationManagers\TasksRelationManager;
 use App\Filament\Resources\Leads\Schemas\LeadForm;
 use App\Filament\Resources\Leads\Tables\LeadsTable;
@@ -71,6 +72,7 @@ class LeadResource extends Resource
     {
         return [
             TasksRelationManager::class,
+            ShowingsRelationManager::class,
             ActivitiesRelationManager::class,
             DocumentsRelationManager::class,
         ];

@@ -28,7 +28,11 @@ class TaskFactory extends Factory
                     'location_id' => $lead->location_id,
                 ])->id;
             },
-            'type' => fake()->randomElement(TaskType::cases()),
+            'type' => fake()->randomElement([
+                TaskType::Call,
+                TaskType::Email,
+                TaskType::Text,
+            ]),
             'due_at' => now()->addDays(2),
             'notes' => fake()->optional()->sentence(),
             'completed_at' => null,

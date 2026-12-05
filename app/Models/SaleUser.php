@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\SaleMilestoneScheduler;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 
@@ -37,6 +38,16 @@ class SaleUser extends Pivot
                 ),
                 $assignment->commission_percent,
             );
+        });
+
+        static::saved(function (SaleUser $assignment): void {
+            $sale = $assignment->sale;
+
+            if (! $sale instanceof Sale) {
+                return;
+            }
+
+            app(SaleMilestoneScheduler::class)->syncTasks($sale);
         });
     }
 

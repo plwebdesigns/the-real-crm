@@ -136,9 +136,12 @@ class SaleForm
                     ->dehydrated(false),
                 DatePicker::make('closed_at')
                     ->required(fn (Get $get): bool => self::isClosedStatus($get('sale_status_id'))),
+                DatePicker::make('contracted_at')
+                    ->label('Contract date')
+                    ->helperText('Optional on a draft. The office milestone template is applied the first time a pending sale gets a contract date.'),
                 DatePicker::make('expected_close_at')
                     ->label('Expected close')
-                    ->helperText('Optional. Used for the pending pipeline forecast.'),
+                    ->helperText('Milestone dates are calculated from the contract date and this date. A step anchored to the close stays undated until it is set.'),
                 Repeater::make('agentAssignments')
                     ->label('Agents')
                     ->relationship()

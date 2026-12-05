@@ -127,7 +127,7 @@ class TasksTable
     {
         return Action::make('reopen')
             ->successNotificationTitle('Follow-up reopened.')
-            ->visible(fn (Task $record): bool => ! $record->isOpen())
+            ->visible(fn (Task $record): bool => ! $record->isOpen() && $record->sale_milestone_id === null)
             ->authorize(fn (Task $record): bool => auth()->user()?->can('update', $record) ?? false)
             ->action(function (Task $record, Action $action): void {
                 $record->reopen();

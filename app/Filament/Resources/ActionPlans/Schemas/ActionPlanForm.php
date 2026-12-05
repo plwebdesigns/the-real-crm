@@ -72,7 +72,7 @@ class ActionPlanForm
                     ->schema([
                         Select::make('task_type')
                             ->label('Task')
-                            ->options(TaskType::class)
+                            ->options(fn (): array => TaskType::followUpOptions())
                             ->required()
                             ->native(false),
                         TextInput::make('offset_amount')
