@@ -1,0 +1,695 @@
+{
+  "info": {
+    "name": "The Real CRM API v1",
+    "description": "Token API for The Real CRM. Create a personal token on your profile, paste it into the environment's token variable, and set baseUrl. Do not publish this collection to a Postman workspace from the repo.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{token}}",
+        "type": "string"
+      }
+    ]
+  },
+  "item": [
+    {
+      "name": "GET /api/v1/activities/{activity}",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/activities/{{activity}}",
+        "description": "App\\Http\\Controllers\\Api\\V1\\ActivityController@show"
+      }
+    },
+    {
+      "name": "PATCH /api/v1/activities/{activity}",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/activities/{{activity}}",
+        "description": "App\\Http\\Controllers\\Api\\V1\\ActivityController@update"
+      }
+    },
+    {
+      "name": "DELETE /api/v1/activities/{activity}",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/activities/{{activity}}",
+        "description": "App\\Http\\Controllers\\Api\\V1\\ActivityController@destroy"
+      }
+    },
+    {
+      "name": "GET /api/v1/agents",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/agents",
+        "description": "App\\Http\\Controllers\\Api\\V1\\LookupController@agents"
+      }
+    },
+    {
+      "name": "GET /api/v1/lead-sources",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/lead-sources",
+        "description": "App\\Http\\Controllers\\Api\\V1\\LookupController@leadSources"
+      }
+    },
+    {
+      "name": "GET /api/v1/lead-statuses",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/lead-statuses",
+        "description": "App\\Http\\Controllers\\Api\\V1\\LookupController@leadStatuses"
+      }
+    },
+    {
+      "name": "GET /api/v1/leads",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/leads",
+        "description": "App\\Http\\Controllers\\Api\\V1\\LeadController@index"
+      }
+    },
+    {
+      "name": "POST /api/v1/leads",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "demo-key",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/leads",
+        "description": "App\\Http\\Controllers\\Api\\V1\\LeadController@store",
+        "body": {
+          "mode": "raw",
+          "raw": "{\n  \"first_name\": \"Ada\",\n  \"last_name\": \"Lovelace\",\n  \"email\": \"ada@example.com\",\n  \"type\": \"buyer\",\n  \"lead_status_id\": 1,\n  \"lead_source_id\": 1,\n  \"location_id\": 1,\n  \"on_duplicate\": \"reject\"\n}",
+          "options": {
+            "raw": {
+              "language": "json"
+            }
+          }
+        }
+      }
+    },
+    {
+      "name": "GET /api/v1/leads/{lead}",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/leads/{{lead}}",
+        "description": "App\\Http\\Controllers\\Api\\V1\\LeadController@show"
+      }
+    },
+    {
+      "name": "PATCH /api/v1/leads/{lead}",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/leads/{{lead}}",
+        "description": "App\\Http\\Controllers\\Api\\V1\\LeadController@update"
+      }
+    },
+    {
+      "name": "DELETE /api/v1/leads/{lead}",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/leads/{{lead}}",
+        "description": "App\\Http\\Controllers\\Api\\V1\\LeadController@destroy"
+      }
+    },
+    {
+      "name": "GET /api/v1/leads/{lead}/activities",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/leads/{{lead}}/activities",
+        "description": "App\\Http\\Controllers\\Api\\V1\\ActivityController@index"
+      }
+    },
+    {
+      "name": "POST /api/v1/leads/{lead}/activities",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "demo-key",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/leads/{{lead}}/activities",
+        "description": "App\\Http\\Controllers\\Api\\V1\\ActivityController@store"
+      }
+    },
+    {
+      "name": "POST /api/v1/leads/{lead}/restore",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "demo-key",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/leads/{{lead}}/restore",
+        "description": "App\\Http\\Controllers\\Api\\V1\\LeadController@restore"
+      }
+    },
+    {
+      "name": "GET /api/v1/leads/{lead}/tasks",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/leads/{{lead}}/tasks",
+        "description": "App\\Http\\Controllers\\Api\\V1\\TaskController@indexForLead"
+      }
+    },
+    {
+      "name": "POST /api/v1/leads/{lead}/tasks",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          },
+          {
+            "key": "Idempotency-Key",
+            "value": "demo-key",
+            "disabled": true
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/leads/{{lead}}/tasks",
+        "description": "App\\Http\\Controllers\\Api\\V1\\TaskController@store"
+      }
+    },
+    {
+      "name": "GET /api/v1/locations",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/locations",
+        "description": "App\\Http\\Controllers\\Api\\V1\\LookupController@locations"
+      }
+    },
+    {
+      "name": "GET /api/v1/me",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/me",
+        "description": "Current user, role, office, abilities, and office pin."
+      }
+    },
+    {
+      "name": "GET /api/v1/sale-statuses",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/sale-statuses",
+        "description": "App\\Http\\Controllers\\Api\\V1\\LookupController@saleStatuses"
+      }
+    },
+    {
+      "name": "GET /api/v1/sales",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/sales",
+        "description": "App\\Http\\Controllers\\Api\\V1\\SaleController@index"
+      }
+    },
+    {
+      "name": "POST /api/v1/sales",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/sales",
+        "description": "Closure"
+      }
+    },
+    {
+      "name": "PUT /api/v1/sales",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/sales",
+        "description": "Closure"
+      }
+    },
+    {
+      "name": "PATCH /api/v1/sales",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/sales",
+        "description": "Closure"
+      }
+    },
+    {
+      "name": "DELETE /api/v1/sales",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/sales",
+        "description": "Closure"
+      }
+    },
+    {
+      "name": "GET /api/v1/sales/{sale}",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/sales/{{sale}}",
+        "description": "App\\Http\\Controllers\\Api\\V1\\SaleController@show"
+      }
+    },
+    {
+      "name": "POST /api/v1/sales/{sale}",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/sales/{{sale}}",
+        "description": "Closure"
+      }
+    },
+    {
+      "name": "PUT /api/v1/sales/{sale}",
+      "request": {
+        "method": "PUT",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/sales/{{sale}}",
+        "description": "Closure"
+      }
+    },
+    {
+      "name": "PATCH /api/v1/sales/{sale}",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/sales/{{sale}}",
+        "description": "Closure"
+      }
+    },
+    {
+      "name": "DELETE /api/v1/sales/{sale}",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/sales/{{sale}}",
+        "description": "Closure"
+      }
+    },
+    {
+      "name": "GET /api/v1/tasks",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/tasks",
+        "description": "App\\Http\\Controllers\\Api\\V1\\TaskController@index"
+      }
+    },
+    {
+      "name": "GET /api/v1/tasks/{task}",
+      "request": {
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/tasks/{{task}}",
+        "description": "App\\Http\\Controllers\\Api\\V1\\TaskController@show"
+      }
+    },
+    {
+      "name": "PATCH /api/v1/tasks/{task}",
+      "request": {
+        "method": "PATCH",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/tasks/{{task}}",
+        "description": "App\\Http\\Controllers\\Api\\V1\\TaskController@update"
+      }
+    },
+    {
+      "name": "DELETE /api/v1/tasks/{task}",
+      "request": {
+        "method": "DELETE",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/tasks/{{task}}",
+        "description": "App\\Http\\Controllers\\Api\\V1\\TaskController@destroy"
+      }
+    },
+    {
+      "name": "POST /api/v1/tasks/{task}/complete",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/tasks/{{task}}/complete",
+        "description": "App\\Http\\Controllers\\Api\\V1\\TaskController@complete"
+      }
+    },
+    {
+      "name": "POST /api/v1/tasks/{task}/reopen",
+      "request": {
+        "method": "POST",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          },
+          {
+            "key": "Content-Type",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/tasks/{{task}}/reopen",
+        "description": "App\\Http\\Controllers\\Api\\V1\\TaskController@reopen"
+      }
+    },
+    {
+      "name": "401 without a token",
+      "request": {
+        "auth": {
+          "type": "noauth"
+        },
+        "method": "GET",
+        "header": [
+          {
+            "key": "Accept",
+            "value": "application/json"
+          }
+        ],
+        "url": "{{baseUrl}}/api/v1/me",
+        "description": "A missing token returns 401."
+      }
+    }
+  ]
+}

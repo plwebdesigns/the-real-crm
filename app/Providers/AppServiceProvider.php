@@ -7,6 +7,7 @@ use App\Http\Responses\LoginResponse;
 use App\Models\IntakeEndpoint;
 use App\Models\Lead;
 use App\Models\LeadDocument;
+use App\Models\PersonalAccessToken;
 use App\Support\ActionPlanEnroller;
 use App\Support\PendingActionPlanEnrollments;
 use App\Support\SaleDocumentChecklist;
@@ -19,6 +20,7 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
+use Laravel\Sanctum\Sanctum;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -38,6 +40,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
+
         config([
             // Lead and sale documents are the only Livewire uploads, and they share one allowlist.
             'livewire.temporary_file_upload.rules' => LeadDocument::temporaryUploadRules(),
@@ -64,6 +68,15 @@ class AppServiceProvider extends ServiceProvider
 
         RateLimiter::for('mailgun-inbound', function (Request $request): Limit {
             return Limit::perMinute(120)->by('mailgun-inbound|'.$request->ip());
+        });
+
+        RateLimiter::for('api-v1', function (Request $request): Limit {
+            $token = $request->user()?->currentAccessToken();
+            $key = $token instanceof PersonalAccessToken
+                ? 'token|'.$token->getKey()
+                : 'ip|'.$request->ip();
+
+            return Limit::perMinute(max(1, (int) config('api.v1_per_minute')))->by($key);
         });
     }
 }

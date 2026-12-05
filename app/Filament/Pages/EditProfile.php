@@ -2,9 +2,12 @@
 
 namespace App\Filament\Pages;
 
+use App\Filament\Widgets\PersonalAccessTokensWidget;
 use Filament\Auth\Pages\EditProfile as BaseEditProfile;
 use Filament\Forms\Components\Toggle;
+use Filament\Schemas\Components\Livewire;
 use Filament\Schemas\Schema;
+use Illuminate\Support\Arr;
 
 class EditProfile extends BaseEditProfile
 {
@@ -21,6 +24,16 @@ class EditProfile extends BaseEditProfile
                 $this->getPasswordFormComponent(),
                 $this->getPasswordConfirmationFormComponent(),
                 $this->getCurrentPasswordFormComponent(),
+            ]);
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                $this->getFormContentComponent(),
+                ...Arr::wrap($this->getMultiFactorAuthenticationContentComponent()),
+                Livewire::make(PersonalAccessTokensWidget::class)->key('personal-access-tokens'),
             ]);
     }
 }

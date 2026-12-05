@@ -165,6 +165,34 @@ The remaining open tasks are deleted when the lead is marked lost, a sale is cre
 
 The seeded Downtown plans are **New buyer 14-day** and **Contacted check-in**. The demo agent has open tasks from both, including ones due today.
 
+## REST API
+
+Version 1 lives at `/api/v1`. It uses a Sanctum bearer token, the same office and role rules as the panel, and it does not replace lead intake. `POST /api/intake/{endpoint}` is unchanged and still uses the endpoint secret or HMAC signature.
+
+Open the schema at `/docs/api`. That page is public when `APP_ENV` is `local` or `staging`. In production it requires a signed-in panel user or a bearer token. The committed copy is [`docs/api/openapi.yaml`](docs/api/openapi.yaml). Import [`docs/api/The-Real-CRM-API-v1.postman_collection.json`](docs/api/The-Real-CRM-API-v1.postman_collection.json) and [`docs/api/The-Real-CRM-API-v1.postman_environment.json`](docs/api/The-Real-CRM-API-v1.postman_environment.json) into Postman, then paste a token into the `token` variable. Nothing in this repo publishes that collection to a Postman workspace.
+
+Mint a token on your profile (every role) or, for Zapier and other integrations, under **Settings → Integration tokens** (office managers, brokers, and super admins). The plaintext is shown once. An integration token is owned by the person who created it. An optional office pin only removes offices; it cannot grant a role or an office the owner does not already have. Deactivating that person turns their tokens off. Tokens do not expire until they are revoked.
+
+Abilities are `leads:read`, `leads:write`, `tasks:read`, `tasks:write`, `activities:read`, `activities:write`, `sales:read`, and `lookups:read`. Full access stores `*`. Both the ability and the policy have to allow the call. A missing ability is `403`. A lead, task, activity, or sale outside the caller's office or assignment is `404`.
+
+The limit is **120 requests per minute per token** (`API_V1_PER_MINUTE`). A `429` response includes `Retry-After`. Intake keeps its own limit.
+
+`POST` accepts an `Idempotency-Key` header (max 255 characters). The same user, path, body, and query string replay the stored response for 24 hours. A different body or query string is `409`.
+
+Creating a lead runs the normal lead-created hook, so a matching action plan enrolls the new lead the same way the lead form does. Duplicates call `Lead::findDuplicateInOffice()` (email wins, the match is office-scoped, and trashed leads count). `on_duplicate` defaults to `reject`, which returns `409` and the existing lead when the caller can see it. `skip` returns `200` and writes nothing. `update` writes the submitted fields and, when the match is in the trash, restores it first. A duplicate the caller cannot see is `409` without the lead body, and nothing is written.
+
+Sales are read-only. `POST`, `PUT`, `PATCH`, and `DELETE` return `405`. Logging an activity does not send email. Outbound webhooks are not in this version.
+
+On the [live demo](https://therealcrm.longoapps.com/login), sign in as `demo@example.com` / `Password123`, create a token with lead read access, and list that agent's Downtown leads:
+
+```bash
+curl "https://therealcrm.longoapps.com/api/v1/leads" \
+  -H "Authorization: Bearer YOUR_TOKEN" \
+  -H "Accept: application/json"
+```
+
+The same call with a token for `downtownadmin@example.com` returns the Downtown office. A token for `demo@example.com` does not include another Downtown agent's leads, because that office limits agents to assigned leads. Locally, use `http://127.0.0.1:8000` in place of the demo host.
+
 ## Tech stack
 
 Versions below are the ones locked in `composer.lock` and `package-lock.json`.
