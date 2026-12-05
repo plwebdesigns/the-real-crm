@@ -22,6 +22,7 @@ class DatabaseSeeder extends Seeder
             IntakeSeeder::class,
             SaleSeeder::class,
             TaskSeeder::class,
+            ActionPlanSeeder::class,
         ]);
     }
 }

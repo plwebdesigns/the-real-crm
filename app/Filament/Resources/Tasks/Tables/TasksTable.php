@@ -15,6 +15,7 @@ use Filament\Actions\EditAction;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
+use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
@@ -23,7 +24,12 @@ class TasksTable
     public static function configure(Table $table, bool $showLead = true, bool $showSale = true): Table
     {
         return $table
-            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with(['lead', 'sale', 'user']))
+            ->modifyQueryUsing(fn (Builder $query): Builder => $query->with([
+                'lead',
+                'sale',
+                'user',
+                'actionPlanEnrollment.plan',
+            ]))
             ->columns([
                 TextColumn::make('due_at')
                     ->label('Due')
@@ -33,6 +39,18 @@ class TasksTable
                 TextColumn::make('type')
                     ->badge()
                     ->sortable(),
+                TextColumn::make('actionPlanEnrollment.plan.name')
+                    ->label('Plan')
+                    ->badge()
+                    ->color('info')
+                    ->placeholder('')
+                    ->formatStateUsing(fn (?string $state): ?string => filled($state) ? 'Plan: '.$state : null),
+                TextColumn::make('needs_admin_assignment')
+                    ->label('Queue')
+                    ->badge()
+                    ->color('warning')
+                    ->placeholder('')
+                    ->formatStateUsing(fn (mixed $state): ?string => $state ? 'Needs assignment' : null),
                 TextColumn::make('lead.last_name')
                     ->label('Lead')
                     ->formatStateUsing(
@@ -67,6 +85,8 @@ class TasksTable
             ->filters([
                 SelectFilter::make('type')
                     ->options(TaskType::class),
+                TernaryFilter::make('needs_admin_assignment')
+                    ->label('Needs assignment'),
             ])
             ->recordActions([
                 self::completeAction(),

@@ -74,12 +74,15 @@ Call, email, and text follow-ups on a lead or sale. `tasks:send-due-reminders` i
 **Lead intake**
 Office admins publish an intake endpoint for a lead source. New leads rotate through that office's routing pool. See [Lead intake](#lead-intake) for the queue worker and the curl examples.
 
+**Action plans**
+Office admins build an ordered list of call, email, and text steps. A plan can start when a lead is created, optionally only for one lead type or source, or when a lead moves to a status. Agents enroll a lead from the leads list, one row or a selection. The tasks show up in My Tasks and Today with a plan badge. See [Action plans](#action-plans).
+
 **Analytics (admins)**
 Office- or firm-scoped sales and lead totals, a closed-volume chart, per-agent performance, and lead-source revenue. Speed to lead is the average and median time from assignment to an agent's first activity, per agent and per source. Super admins also get an office comparison and a location filter.
 
 **Settings**
 - Super admin: **Locations** (Downtown, Westside).
-- Any admin: **Agents**, **Intake endpoints**, **Lead statuses**, **Sale statuses**, **Lead sources**.
+- Any admin: **Agents**, **Intake endpoints**, **Action plans**, **Lead statuses**, **Sale statuses**, **Lead sources**.
 
 Location admins manage people in their own office.
 
@@ -131,6 +134,18 @@ curl -X POST "http://127.0.0.1:8000/api/intake/11111111-1111-4111-8111-111111111
 
 Send `external_id` when the vendor already has an id. Posting that same id again returns the original lead and creates nothing new. Email or phone is required. An invalid payload is `422`. A missing or wrong secret is `401`.
 
+## Action plans
+
+An office admin opens **Settings → Action plans** and adds ordered steps. Each step is a call, email, or text, due a number of hours or days after the lead is enrolled. The note can include `{first_name}` and `{source}`. Those are filled in once, when the tasks are created. Editing a step later does not change tasks that already exist.
+
+A plan starts on its own for a new lead, or when a lead moves to a chosen status. Lead type and source are optional filters. Agents can also enroll from the leads list, or remove a lead from a plan. A lead can be on a plan once until that enrollment ends. After it ends, the same plan can be started again.
+
+Tasks go to the lead's first assigned agent. If the lead has no agent, they go to the person who enrolled them. If neither exists, the task stays unassigned, `needs_admin_assignment` is set, and it shows as **Needs assignment** on the tasks list. An office admin can assign it from there. Those tasks skip the reminder command until someone owns them.
+
+The remaining open tasks are deleted when the lead is marked lost, a sale is created, an agent removes the lead, or the plan is turned off. Completed tasks stay.
+
+The seeded Downtown plans are **New buyer 14-day** and **Contacted check-in**. The demo agent has open tasks from both, including ones due today.
+
 ## Tech stack
 
 Versions below are the ones locked in `composer.lock` and `package-lock.json`.
@@ -146,6 +161,8 @@ Versions below are the ones locked in `composer.lock` and `package-lock.json`.
 | Tests and style | PHPUnit 12.5, Laravel Pint 1.30 |
 
 ## Engineering notes
+
+**Action plans.** `ActionPlanEnroller` writes every step's task when a lead is enrolled (`due_at` is the enrollment time plus the step offset). New-lead plans wait until the lead's agents are known: intake saves the lead, round-robin attaches the agent, then the lead update starts the plan, so the task is assigned to that agent. A Filament create starts the plan after the form saves the agent list. A lead with no agent and no enroller gets `needs_admin_assignment`, and an admin assigns that task from the tasks list. Stopping a plan deletes only its open tasks. The existing `tasks:send-due-reminders` command is unchanged. `tests/Feature/ActionPlanEnrollmentTest.php`.
 
 **Lead intake.** `POST /api/intake/{endpoint}` is queued (`ProcessIntakeLead`) and does not use the session. The bearer secret is stored as a SHA-256 hash. The same secret is also encrypted with the application key so an `X-Intake-Signature` HMAC of the raw body can be checked; a one-way hash cannot verify an HMAC. Round-robin locks the routing pool row and advances `assignment_cursor` with a compare-and-swap. `leads.assigned_at` is set when an agent is claimed.
 

@@ -38,6 +38,12 @@ class MyTasksTable extends TableWidget
                     ->color(fn (Task $record): ?string => $record->due_at->lte(now()) ? 'danger' : null),
                 TextColumn::make('type')
                     ->badge(),
+                TextColumn::make('actionPlanEnrollment.plan.name')
+                    ->label('Plan')
+                    ->badge()
+                    ->color('info')
+                    ->placeholder('')
+                    ->formatStateUsing(fn (?string $state): ?string => filled($state) ? 'Plan: '.$state : null),
                 TextColumn::make('lead.last_name')
                     ->label('Lead')
                     ->formatStateUsing(
@@ -62,7 +68,7 @@ class MyTasksTable extends TableWidget
     {
         $user = auth()->user();
 
-        $query = Task::query()->with(['lead', 'user']);
+        $query = Task::query()->with(['lead', 'user', 'actionPlanEnrollment.plan']);
 
         if (! $user instanceof User) {
             return $query->whereRaw('0 = 1');
