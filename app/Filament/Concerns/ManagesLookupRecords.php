@@ -21,7 +21,7 @@ trait ManagesLookupRecords
     {
         $user = auth()->user();
 
-        return $user instanceof User && $user->is_super_admin;
+        return $user instanceof User && $user->canViewFirmLookups();
     }
 
     public static function form(Schema $schema): Schema

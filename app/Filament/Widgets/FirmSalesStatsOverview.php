@@ -26,7 +26,7 @@ class FirmSalesStatsOverview extends StatsOverviewWidget
     {
         $user = auth()->user();
 
-        return $user instanceof User && $user->is_admin;
+        return $user instanceof User && $user->canViewAnalytics();
     }
 
     protected function getStats(): array

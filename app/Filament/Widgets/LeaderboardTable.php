@@ -101,13 +101,13 @@ class LeaderboardTable extends TableWidget
         }
 
         [$start, $end] = $this->period->range();
-        $locationId = $viewer->is_super_admin
+        $locationId = $viewer->seesAllOffices()
             ? $this->selectedLocationId()
             : $viewer->location_id;
 
         $agents = User::query()->with('location');
 
-        if ($viewer->is_super_admin) {
+        if ($viewer->seesAllOffices()) {
             $agents->inLocation($locationId);
         } else {
             $agents->atLocation($viewer->location_id);
@@ -185,7 +185,7 @@ class LeaderboardTable extends TableWidget
         $user = auth()->user();
 
         return $user instanceof User
-            && $user->is_super_admin
+            && $user->seesAllOffices()
             && $this->selectedLocationId() === null;
     }
 

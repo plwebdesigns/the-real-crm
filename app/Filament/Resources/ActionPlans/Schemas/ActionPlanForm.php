@@ -32,7 +32,7 @@ class ActionPlanForm
                     ->searchable()
                     ->placeholder('Every office')
                     ->helperText('Leave blank for a firm-wide plan. Only a super admin can edit those.')
-                    ->visible(fn (): bool => (bool) auth()->user()?->is_super_admin)
+                    ->visible(fn (): bool => (bool) auth()->user()?->seesAllOffices())
                     ->disabled(fn (string $operation): bool => $operation === 'edit')
                     ->dehydrated(fn (string $operation): bool => $operation === 'create'),
                 Select::make('trigger_type')

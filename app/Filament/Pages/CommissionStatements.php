@@ -49,12 +49,12 @@ class CommissionStatements extends Dashboard
 
         $user = auth()->user();
 
-        if ($user instanceof User && ! $user->is_admin) {
+        if ($user instanceof User && $user->isAgent()) {
             if ((int) ($filters['agent_id'] ?? 0) !== $user->id) {
                 $filters['agent_id'] = $user->id;
                 $changed = true;
             }
-        } elseif ($user instanceof User && ! $user->is_super_admin && ! isset($filters['agent_id'])) {
+        } elseif ($user instanceof User && ! $user->seesAllOffices() && ! isset($filters['agent_id'])) {
             $filters['agent_id'] = $user->id;
             $changed = true;
         }
@@ -97,13 +97,13 @@ class CommissionStatements extends Dashboard
                     ->selectablePlaceholder(function (): bool {
                         $user = auth()->user();
 
-                        return $user instanceof User && $user->is_super_admin;
+                        return $user instanceof User && $user->seesAllOffices();
                     })
                     ->native(false)
                     ->visible(function (): bool {
                         $user = auth()->user();
 
-                        return $user instanceof User && $user->is_admin;
+                        return $user instanceof User && $user->canViewAnalytics();
                     }),
                 Select::make('location_id')
                     ->label('Location')
@@ -113,7 +113,7 @@ class CommissionStatements extends Dashboard
                     ->visible(function (): bool {
                         $user = auth()->user();
 
-                        return $user instanceof User && $user->is_super_admin;
+                        return $user instanceof User && $user->seesAllOffices();
                     }),
             ]);
     }
@@ -141,7 +141,7 @@ class CommissionStatements extends Dashboard
 
         $locationId = null;
 
-        if ($user->is_super_admin) {
+        if ($user->seesAllOffices()) {
             $selected = $this->filters['location_id'] ?? null;
             $locationId = is_numeric($selected) ? (int) $selected : null;
         }
@@ -182,7 +182,7 @@ class CommissionStatements extends Dashboard
     {
         $user = auth()->user();
 
-        if (! $user instanceof User || ! $user->is_super_admin) {
+        if (! $user instanceof User || ! $user->seesAllOffices()) {
             return null;
         }
 

@@ -36,7 +36,69 @@ class UserPolicyTest extends TestCase
         $this->assertTrue($admin->can('create', User::class));
         $this->assertTrue($admin->can('view', $agent));
         $this->assertTrue($admin->can('update', $agent));
-        $this->assertTrue($admin->can('delete', $agent));
+        $this->assertFalse($admin->can('delete', $agent));
+        $this->assertFalse($admin->can('deleteAny', User::class));
+        $this->assertTrue($admin->can('deactivate', $agent));
+        $this->assertFalse($admin->can('reactivate', $agent));
+    }
+
+    public function test_office_manager_can_reactivate_an_agent_in_their_office(): void
+    {
+        $location = Location::factory()->create();
+        $admin = User::factory()->officeManager()->for($location)->create();
+        $agent = User::factory()->for($location)->deactivated()->create();
+
+        $this->assertFalse($admin->can('deactivate', $agent));
+        $this->assertTrue($admin->can('reactivate', $agent));
+    }
+
+    public function test_office_manager_cannot_assign_another_role_or_edit_that_user(): void
+    {
+        $location = Location::factory()->create();
+        $admin = User::factory()->officeManager()->for($location)->create();
+        $peer = User::factory()->officeManager()->for($location)->create();
+        $broker = User::factory()->broker()->create();
+        $superAdmin = User::factory()->superAdmin()->create();
+
+        $this->assertFalse($admin->can('view', $peer));
+        $this->assertFalse($admin->can('update', $peer));
+        $this->assertFalse($admin->can('update', $broker));
+        $this->assertFalse($admin->can('update', $superAdmin));
+        $this->assertFalse($admin->can('deactivate', $broker));
+        $this->assertFalse($admin->can('deactivate', $superAdmin));
+        $this->assertFalse($admin->can('deactivate', $admin));
+    }
+
+    public function test_broker_can_manage_users_the_way_a_super_admin_can(): void
+    {
+        $broker = User::factory()->broker()->create();
+        $agent = User::factory()->create();
+        $deactivated = User::factory()->deactivated()->create();
+        $superAdmin = User::factory()->superAdmin()->create();
+
+        $this->assertTrue($broker->can('viewAny', User::class));
+        $this->assertTrue($broker->can('view', $agent));
+        $this->assertTrue($broker->can('create', User::class));
+        $this->assertTrue($broker->can('update', $agent));
+        $this->assertTrue($broker->can('update', $superAdmin));
+        $this->assertTrue($broker->can('delete', $agent));
+        $this->assertTrue($broker->can('deleteAny', User::class));
+        $this->assertTrue($broker->can('deactivate', $agent));
+        $this->assertTrue($broker->can('reactivate', $deactivated));
+        $this->assertFalse($broker->can('deactivate', $superAdmin));
+    }
+
+    public function test_super_admin_cannot_deactivate_or_delete_the_last_active_super_admin(): void
+    {
+        $only = User::factory()->superAdmin()->create();
+
+        $this->assertFalse($only->can('deactivate', $only));
+        $this->assertFalse($only->can('delete', $only));
+
+        $second = User::factory()->superAdmin()->create();
+
+        $this->assertTrue($second->can('deactivate', $only));
+        $this->assertTrue($only->can('delete', $second));
     }
 
     public function test_location_admin_cannot_manage_users_at_another_location(): void

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\IntakeEndpoints\Schemas;
 
+use App\Enums\UserRole;
 use App\Filament\Resources\IntakeEndpoints\Pages\EditIntakeEndpoint;
 use App\Models\IntakeEndpoint;
 use App\Models\LeadSource;
@@ -33,8 +34,8 @@ class IntakeEndpointForm
                     ->options(fn (): array => Location::query()->orderBy('name')->pluck('name', 'id')->all())
                     ->searchable()
                     ->live()
-                    ->visible(fn (): bool => (bool) auth()->user()?->is_super_admin)
-                    ->required(fn (string $operation): bool => $operation === 'create' && (bool) auth()->user()?->is_super_admin)
+                    ->visible(fn (): bool => (bool) auth()->user()?->seesAllOffices())
+                    ->required(fn (string $operation): bool => $operation === 'create' && (bool) auth()->user()?->seesAllOffices())
                     ->disabled(fn (string $operation): bool => $operation === 'edit')
                     ->dehydrated(fn (string $operation): bool => $operation === 'create'),
                 Select::make('agent_ids')
@@ -57,15 +58,22 @@ class IntakeEndpointForm
                 TextEntry::make('revealed_secret')
                     ->label('Secret')
                     ->state(fn (mixed $livewire): ?string => $livewire instanceof EditIntakeEndpoint ? $livewire->revealedSecret : null)
-                    ->visible(fn (mixed $livewire): bool => $livewire instanceof EditIntakeEndpoint && filled($livewire->revealedSecret))
+                    ->visible(function (mixed $livewire): bool {
+                        $user = auth()->user();
+
+                        return $livewire instanceof EditIntakeEndpoint
+                            && filled($livewire->revealedSecret)
+                            && $user instanceof User
+                            && $user->can('update', $livewire->getRecord());
+                    })
                     ->copyable()
                     ->helperText('Copy this secret now. It will not be shown again.'),
             ]);
     }
 
     /**
-     * Lead sources are a global lookup. Options come from the model query so an
-     * office admin can pick one even when they cannot manage the lookup page.
+     * Lead sources are a firm-wide lookup. Options come from the model query so
+     * an office manager can pick one without being able to edit the lookup.
      *
      * @return array<int|string, string>
      */
@@ -74,7 +82,7 @@ class IntakeEndpointForm
         $user = auth()->user();
         $locationId = null;
 
-        if ($user instanceof User && ! $user->is_super_admin) {
+        if ($user instanceof User && ! $user->seesAllOffices()) {
             $locationId = $user->location_id;
         } elseif (is_numeric($get('location_id'))) {
             $locationId = (int) $get('location_id');
@@ -84,6 +92,8 @@ class IntakeEndpointForm
 
         return User::query()
             ->atLocation($locationId)
+            ->where('role', UserRole::Agent)
+            ->whereNull('deactivated_at')
             ->orderBy('name')
             ->pluck('name', 'id')
             ->all();

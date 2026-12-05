@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Users\Concerns;
 
+use App\Enums\UserRole;
 use App\Models\User;
 
 trait ConstrainsUserLocationFields
@@ -18,9 +19,11 @@ trait ConstrainsUserLocationFields
             return $data;
         }
 
-        if ($actor->is_super_admin) {
-            if (($data['is_super_admin'] ?? false) === true) {
-                $data['is_admin'] = true;
+        if ($actor->seesAllOffices()) {
+            $role = UserRole::parse($data['role'] ?? null);
+            $data['role'] = $role->value;
+
+            if (! $role->requiresLocation()) {
                 $data['location_id'] = null;
             }
 
@@ -28,7 +31,7 @@ trait ConstrainsUserLocationFields
         }
 
         $data['location_id'] = $actor->location_id;
-        $data['is_super_admin'] = false;
+        $data['role'] = UserRole::Agent->value;
 
         return $data;
     }

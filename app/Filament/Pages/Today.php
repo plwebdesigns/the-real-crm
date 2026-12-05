@@ -27,7 +27,7 @@ class Today extends Dashboard
     {
         $user = auth()->user();
 
-        return $user instanceof User && ! $user->is_super_admin;
+        return $user instanceof User && ! $user->isSuperAdmin();
     }
 
     /**

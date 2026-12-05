@@ -33,7 +33,7 @@ class EmailVerificationTest extends TestCase
             ->fillForm([
                 'name' => 'Jordan Agent',
                 'email' => 'jordan@example.com',
-                'is_admin' => false,
+                'role' => 'agent',
             ])
             ->call('create')
             ->assertHasNoFormErrors();

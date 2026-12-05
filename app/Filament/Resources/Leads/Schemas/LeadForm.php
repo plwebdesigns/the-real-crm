@@ -57,7 +57,7 @@ class LeadForm
                     ->required()
                     ->live()
                     ->afterStateUpdated(fn (Set $set): mixed => $set('agents', []))
-                    ->visible(fn (): bool => auth()->user()?->is_super_admin ?? false),
+                    ->visible(fn (): bool => auth()->user()?->seesAllOffices() ?? false),
                 Select::make('agents')
                     ->relationship(
                         'agents',
@@ -95,9 +95,10 @@ class LeadForm
     }
 
     /**
-     * Agents the signed-in user may assign. Office users stay in their
-     * office. A super admin follows the selected location, or every office
-     * until one is chosen.
+     * People the signed-in user may assign. Office users stay in their office,
+     * and brokers are included in every office. A broker or super admin follows
+     * the selected location, or every office until one is chosen. Super admins
+     * are not assignable.
      *
      * @param  Builder<User>  $query
      * @return Builder<User>
@@ -110,20 +111,21 @@ class LeadForm
             return $query->whereRaw('0 = 1');
         }
 
-        if (! $user->is_super_admin) {
-            return $query->atLocation($user->location_id);
+        if (! $user->seesAllOffices()) {
+            return $query->assignableForOffice($user->location_id);
         }
 
         if (is_numeric($selectedLocationId)) {
-            return $query->atLocation((int) $selectedLocationId);
+            return $query->assignableForOffice((int) $selectedLocationId);
         }
 
-        return $query->whereNotNull($query->qualifyColumn('location_id'));
+        return $query->assignableForOffice(null);
     }
 
     /**
-     * Candidate agent ids the signed-in user may assign for a lead at this office.
-     * Office users stay in their own office. A super admin follows the lead's office.
+     * Candidate ids the signed-in user may assign for a lead at this office.
+     * Office users stay in their own office, plus any broker. A broker or
+     * super admin follows the lead's office.
      *
      * @param  iterable<int, mixed>  $candidateIds
      * @return list<int>
@@ -157,7 +159,7 @@ class LeadForm
     {
         $user = auth()->user();
 
-        if (! $user instanceof User || $user->is_super_admin) {
+        if (! $user instanceof User || $user->seesAllOffices()) {
             return [];
         }
 

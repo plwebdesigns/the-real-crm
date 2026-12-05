@@ -121,11 +121,11 @@ class ActionPlan extends Model
     #[Scope]
     protected function visibleTo(Builder $query, User $user): Builder
     {
-        if ($user->is_super_admin) {
+        if ($user->seesAllOffices()) {
             return $query;
         }
 
-        if ($user->is_admin && $user->location_id !== null) {
+        if ($user->isOfficeManager() && $user->location_id !== null) {
             return $query->where($query->qualifyColumn('location_id'), $user->location_id);
         }
 

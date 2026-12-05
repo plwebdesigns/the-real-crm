@@ -65,4 +65,17 @@ class IntakeEndpointPolicyTest extends TestCase
         $this->assertFalse($agent->can('delete', $endpoint));
         $this->assertFalse($agent->can('deleteAny', IntakeEndpoint::class));
     }
+
+    public function test_broker_can_manage_an_endpoint_in_any_office(): void
+    {
+        $broker = User::factory()->broker()->create();
+        $endpoint = IntakeEndpoint::factory()->create();
+
+        $this->assertTrue($broker->can('viewAny', IntakeEndpoint::class));
+        $this->assertTrue($broker->can('view', $endpoint));
+        $this->assertTrue($broker->can('create', IntakeEndpoint::class));
+        $this->assertTrue($broker->can('update', $endpoint));
+        $this->assertTrue($broker->can('delete', $endpoint));
+        $this->assertTrue($broker->can('deleteAny', IntakeEndpoint::class));
+    }
 }

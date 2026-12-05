@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\LeadActivityType;
 use App\Enums\SaleType;
 use App\Enums\TaskType;
+use App\Enums\UserRole;
 use App\Models\IntakeEndpoint;
 use App\Models\IntakeRequest;
 use App\Models\Lead;
@@ -200,7 +201,8 @@ class IntakeProcessor
     {
         $admins = User::query()
             ->where('location_id', $endpoint->location_id)
-            ->where('is_admin', true)
+            ->where('role', UserRole::OfficeManager)
+            ->whereNull('deactivated_at')
             ->orderBy('id')
             ->get();
 

@@ -2,13 +2,15 @@
 
 namespace App\Filament\Resources\Users\Tables;
 
-use Filament\Actions\BulkActionGroup;
-use Filament\Actions\DeleteBulkAction;
+use App\Models\User;
+use Filament\Actions\Action;
 use Filament\Actions\EditAction;
+use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 
 class UsersTable
 {
@@ -27,13 +29,13 @@ class UsersTable
                     ->label('Location')
                     ->sortable()
                     ->placeholder('All locations'),
-                IconColumn::make('is_admin')
-                    ->label('Admin')
-                    ->boolean(),
-                IconColumn::make('is_super_admin')
-                    ->label('Super admin')
+                TextColumn::make('role')
+                    ->badge()
+                    ->sortable(),
+                IconColumn::make('deactivated_at')
+                    ->label('Active')
                     ->boolean()
-                    ->toggleable(isToggledHiddenByDefault: true),
+                    ->getStateUsing(fn (User $record): bool => ! $record->isDeactivated()),
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
@@ -46,15 +48,54 @@ class UsersTable
                     ->relationship('location', 'name')
                     ->searchable()
                     ->preload()
-                    ->visible(fn (): bool => auth()->user()?->is_super_admin ?? false),
+                    ->visible(fn (): bool => auth()->user()?->seesAllOffices() ?? false),
+                SelectFilter::make('account_status')
+                    ->label('Account')
+                    ->options([
+                        'active' => 'Active',
+                        'deactivated' => 'Deactivated',
+                    ])
+                    ->query(function (Builder $query, array $data): Builder {
+                        return match ($data['value'] ?? null) {
+                            'active' => $query->whereNull('deactivated_at'),
+                            'deactivated' => $query->whereNotNull('deactivated_at'),
+                            default => $query,
+                        };
+                    }),
             ])
             ->recordActions([
                 EditAction::make(),
-            ])
-            ->toolbarActions([
-                BulkActionGroup::make([
-                    DeleteBulkAction::make(),
-                ]),
+                self::deactivateAction(),
+                self::reactivateAction(),
             ]);
+    }
+
+    public static function deactivateAction(): Action
+    {
+        return Action::make('deactivate')
+            ->label('Deactivate')
+            ->icon(Heroicon::OutlinedXCircle)
+            ->color('danger')
+            ->requiresConfirmation()
+            ->modalDescription('They will not be able to sign in. Leads, sales, and commission history stay in place.')
+            ->visible(fn (User $record): bool => ! $record->isDeactivated())
+            ->authorize(fn (User $record): bool => auth()->user()?->can('deactivate', $record) ?? false)
+            ->action(function (User $record): void {
+                $record->deactivate();
+            });
+    }
+
+    public static function reactivateAction(): Action
+    {
+        return Action::make('reactivate')
+            ->label('Reactivate')
+            ->icon(Heroicon::OutlinedCheckCircle)
+            ->color('success')
+            ->requiresConfirmation()
+            ->visible(fn (User $record): bool => $record->isDeactivated())
+            ->authorize(fn (User $record): bool => auth()->user()?->can('reactivate', $record) ?? false)
+            ->action(function (User $record): void {
+                $record->reactivate();
+            });
     }
 }

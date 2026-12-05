@@ -8,31 +8,31 @@ trait AllowsAdministrators
 {
     public function viewAny(User $user): bool
     {
-        return $user->is_admin;
+        return $user->canAdminister();
     }
 
     public function view(User $user, mixed $model): bool
     {
-        return $user->is_admin;
+        return $user->canAdminister();
     }
 
     public function create(User $user): bool
     {
-        return $user->is_admin;
+        return $user->canAdminister();
     }
 
     public function update(User $user, mixed $model): bool
     {
-        return $user->is_admin;
+        return $user->canAdminister();
     }
 
     public function delete(User $user, mixed $model): bool
     {
-        return $user->is_admin;
+        return $user->canAdminister();
     }
 
     public function deleteAny(User $user): bool
     {
-        return $user->is_admin;
+        return $user->canAdminister();
     }
 }

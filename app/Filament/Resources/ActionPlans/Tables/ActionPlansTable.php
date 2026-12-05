@@ -30,7 +30,7 @@ class ActionPlansTable
                     ->label('Office')
                     ->placeholder('Every office')
                     ->sortable()
-                    ->visible(fn (): bool => (bool) auth()->user()?->is_super_admin),
+                    ->visible(fn (): bool => (bool) auth()->user()?->seesAllOffices()),
                 TextColumn::make('steps_count')
                     ->counts('steps')
                     ->label('Steps'),
@@ -51,7 +51,7 @@ class ActionPlansTable
                     ->relationship('office', 'name')
                     ->searchable()
                     ->preload()
-                    ->visible(fn (): bool => (bool) auth()->user()?->is_super_admin),
+                    ->visible(fn (): bool => (bool) auth()->user()?->seesAllOffices()),
             ])
             ->recordActions([
                 EditAction::make(),

@@ -68,7 +68,7 @@ class LeadsTable
                     ->label('Location')
                     ->sortable()
                     ->toggleable()
-                    ->visible(fn (): bool => auth()->user()?->is_super_admin ?? false),
+                    ->visible(fn (): bool => auth()->user()?->seesAllOffices() ?? false),
                 TextColumn::make('agents.name')
                     ->label('Agents')
                     ->badge()
@@ -245,7 +245,7 @@ class LeadsTable
 
         $query = ActionPlan::query()->where('is_active', true)->orderBy('name');
 
-        if (! $user->is_super_admin) {
+        if (! $user->seesAllOffices()) {
             $query->forOffice($user->location_id);
         }
 

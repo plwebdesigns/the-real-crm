@@ -28,7 +28,7 @@ class LocationPerformanceTable extends TableWidget
     {
         $user = auth()->user();
 
-        return $user instanceof User && $user->is_super_admin;
+        return $user instanceof User && $user->seesAllOffices();
     }
 
     public function table(Table $table): Table

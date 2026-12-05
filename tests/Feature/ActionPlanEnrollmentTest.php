@@ -327,6 +327,54 @@ class ActionPlanEnrollmentTest extends TestCase
         $this->assertSame(1, $lead->tasks()->count());
     }
 
+    public function test_an_agent_cannot_enroll_a_lead_they_cannot_update(): void
+    {
+        $agent = User::factory()->create();
+        $lead = Lead::factory()->create();
+        $plan = $this->manualPlan($lead->office);
+
+        $this->assertFalse($agent->can('update', $lead));
+
+        Livewire::actingAs($agent)
+            ->test(ListLeads::class)
+            ->assertCanNotSeeTableRecords([$lead]);
+
+        $this->assertSame(0, ActionPlanEnrollment::query()->count());
+    }
+
+    public function test_a_broker_can_enroll_a_lead_in_any_office(): void
+    {
+        $broker = User::factory()->broker()->create();
+        $lead = Lead::factory()->create();
+        $plan = $this->manualPlan($lead->office);
+
+        Livewire::actingAs($broker)
+            ->test(ListLeads::class)
+            ->callTableAction('enrollInPlan', $lead, data: [
+                'action_plan_id' => $plan->id,
+            ])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame(1, $lead->actionPlanEnrollments()->count());
+    }
+
+    public function test_an_office_manager_can_enroll_a_lead_in_their_office(): void
+    {
+        $location = Location::factory()->create();
+        $manager = User::factory()->officeManager()->for($location)->create();
+        $lead = Lead::factory()->recycle($location)->create();
+        $plan = $this->manualPlan($location);
+
+        Livewire::actingAs($manager)
+            ->test(ListLeads::class)
+            ->callTableAction('enrollInPlan', $lead, data: [
+                'action_plan_id' => $plan->id,
+            ])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame(1, $lead->actionPlanEnrollments()->count());
+    }
+
     public function test_removing_a_lead_allows_a_later_enrollment(): void
     {
         $location = Location::factory()->create();

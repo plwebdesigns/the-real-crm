@@ -153,15 +153,17 @@ class SaleForm
                                     $leadId = $get('../../lead_id');
                                     $locationId = null;
 
-                                    if ($user instanceof User && ! $user->is_super_admin) {
+                                    if ($user instanceof User && ! $user->seesAllOffices()) {
                                         $locationId = $user->location_id;
                                     } elseif (filled($leadId)) {
                                         $locationId = Lead::query()->whereKey($leadId)->value('location_id');
                                     }
 
-                                    return $query->atLocation(
-                                        is_numeric($locationId) ? (int) $locationId : null,
-                                    );
+                                    if (! is_numeric($locationId)) {
+                                        return $query->whereRaw('0 = 1');
+                                    }
+
+                                    return $query->assignableForOffice((int) $locationId);
                                 },
                             )
                             ->searchable()

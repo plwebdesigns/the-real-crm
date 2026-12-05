@@ -2,6 +2,8 @@
 
 namespace App\Filament\Resources\Users\Schemas;
 
+use App\Enums\UserRole;
+use App\Models\User;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
@@ -24,13 +26,17 @@ class UserForm
                     ->required()
                     ->maxLength(255)
                     ->unique(ignoreRecord: true),
-                Toggle::make('is_super_admin')
-                    ->label('Super administrator')
-                    ->visible(fn (): bool => auth()->user()?->is_super_admin ?? false)
+                Select::make('role')
+                    ->label('Role')
+                    ->options(fn (): array => self::roleOptions())
+                    ->default(UserRole::Agent->value)
+                    ->required()
+                    ->native(false)
                     ->live()
+                    ->disabled(fn (): bool => ! self::actorSeesAllOffices())
+                    ->dehydrated()
                     ->afterStateUpdated(function (Set $set, mixed $state): void {
-                        if ($state) {
-                            $set('is_admin', true);
+                        if (! UserRole::parse($state)->requiresLocation()) {
                             $set('location_id', null);
                         }
                     }),
@@ -39,16 +45,37 @@ class UserForm
                     ->relationship('location', 'name')
                     ->searchable()
                     ->preload()
-                    ->visible(fn (): bool => auth()->user()?->is_super_admin ?? false)
-                    ->required(fn (Get $get): bool => ! $get('is_super_admin'))
-                    ->disabled(fn (Get $get): bool => (bool) $get('is_super_admin')),
-                Toggle::make('is_admin')
-                    ->label('Administrator')
-                    ->disabled(fn (Get $get): bool => (bool) $get('is_super_admin'))
-                    ->dehydrated(),
+                    ->visible(fn (): bool => self::actorSeesAllOffices())
+                    ->required(fn (Get $get): bool => UserRole::parse($get('role'))->requiresLocation())
+                    ->disabled(fn (Get $get): bool => ! UserRole::parse($get('role'))->requiresLocation()),
                 Toggle::make('routing_paused')
                     ->label('Pause lead routing')
                     ->helperText('Paused agents stay in a routing pool and do not receive new intake leads.'),
             ]);
+    }
+
+    /**
+     * @return array<string, string|null>
+     */
+    private static function roleOptions(): array
+    {
+        $roles = self::actorSeesAllOffices()
+            ? UserRole::cases()
+            : [UserRole::Agent];
+
+        $options = [];
+
+        foreach ($roles as $role) {
+            $options[$role->value] = $role->getLabel();
+        }
+
+        return $options;
+    }
+
+    private static function actorSeesAllOffices(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && $user->seesAllOffices();
     }
 }

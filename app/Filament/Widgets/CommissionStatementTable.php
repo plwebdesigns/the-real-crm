@@ -86,7 +86,13 @@ class CommissionStatementTable extends TableWidget
                 Action::make('email')
                     ->label('Email statement')
                     ->icon(Heroicon::OutlinedEnvelope)
-                    ->visible(fn (): bool => $this->selectedAgent() instanceof User)
+                    ->visible(function (): bool {
+                        $viewer = auth()->user();
+
+                        return $viewer instanceof User
+                            && $viewer->canAdminister()
+                            && $this->selectedAgent() instanceof User;
+                    })
                     ->requiresConfirmation()
                     ->modalHeading('Email commission statement')
                     ->modalDescription(fn (): string => $this->emailConfirmationDescription())
@@ -184,7 +190,7 @@ class CommissionStatementTable extends TableWidget
         $viewer = auth()->user();
         $agent = $this->selectedAgent();
 
-        abort_unless($viewer instanceof User && $agent instanceof User, 403);
+        abort_unless($viewer instanceof User && $viewer->canAdminister() && $agent instanceof User, 403);
 
         $builder = app(CommissionStatementBuilder::class);
         $period = $this->selectedPeriod();

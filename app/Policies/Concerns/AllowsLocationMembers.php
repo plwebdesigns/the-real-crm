@@ -20,25 +20,26 @@ trait AllowsLocationMembers
 
     public function create(User $user): bool
     {
-        return true;
+        return ! $user->isReadOnly();
     }
 
     public function update(User $user, Lead|Sale $model): bool
     {
-        return $user->canAccessLocation($model->location_id);
+        return ! $user->isReadOnly() && $user->canAccessLocation($model->location_id);
     }
 
     /**
-     * Agents may create, view, and update a lead or sale. Only an office
-     * administrator or a super administrator may delete one.
+     * Agents may create, view, and update a lead or sale in their office.
+     * Only an office manager or a super admin may delete one. A broker is
+     * read-only. Assignment-only lead visibility is a later phase.
      */
     public function delete(User $user, Lead|Sale $model): bool
     {
-        return $user->is_admin && $user->canAccessLocation($model->location_id);
+        return $user->canAdminister() && $user->canAccessLocation($model->location_id);
     }
 
     public function deleteAny(User $user): bool
     {
-        return $user->is_admin;
+        return $user->canAdminister();
     }
 }

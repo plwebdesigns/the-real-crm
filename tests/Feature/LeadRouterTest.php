@@ -2,6 +2,7 @@
 
 namespace Tests\Feature;
 
+use App\Enums\UserRole;
 use App\Models\IntakeEndpoint;
 use App\Models\Location;
 use App\Models\RoutingPool;
@@ -69,6 +70,36 @@ class LeadRouterTest extends TestCase
 
         $this->assertTrue($router->claim($endpoint)?->is($local));
         $this->assertNull($other->fresh()->last_assigned_at);
+    }
+
+    public function test_a_deactivated_agent_is_skipped(): void
+    {
+        [$endpoint, $first, $second] = $this->poolWithTwoAgents();
+        $first->deactivate();
+
+        $this->assertTrue(app(LeadRouter::class)->claim($endpoint)?->is($second));
+        $this->assertNull($first->fresh()->last_assigned_at);
+    }
+
+    public function test_a_broker_in_the_pool_is_skipped(): void
+    {
+        [$endpoint, $first, $second] = $this->poolWithTwoAgents();
+        $first->forceFill([
+            'role' => UserRole::Broker,
+            'location_id' => null,
+        ])->save();
+
+        $this->assertTrue(app(LeadRouter::class)->claim($endpoint)?->is($second));
+        $this->assertNull($first->fresh()->last_assigned_at);
+    }
+
+    public function test_an_office_manager_in_the_pool_is_skipped(): void
+    {
+        [$endpoint, $first, $second] = $this->poolWithTwoAgents();
+        $first->forceFill(['role' => UserRole::OfficeManager])->save();
+
+        $this->assertTrue(app(LeadRouter::class)->claim($endpoint)?->is($second));
+        $this->assertNull($first->fresh()->last_assigned_at);
     }
 
     public function test_an_empty_pool_assigns_nobody(): void

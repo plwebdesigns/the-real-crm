@@ -40,6 +40,11 @@ class EditIntakeEndpoint extends EditRecord
                 ->label('Rotate secret')
                 ->requiresConfirmation()
                 ->modalDescription('The current secret stops working immediately.')
+                ->visible(function (): bool {
+                    $user = auth()->user();
+
+                    return $user instanceof User && $user->can('update', $this->getRecord());
+                })
                 ->action(function (): void {
                     $record = $this->getRecord();
 
@@ -82,7 +87,7 @@ class EditIntakeEndpoint extends EditRecord
 
         $user = auth()->user();
 
-        if ($user instanceof User && ! $user->is_super_admin) {
+        if ($user instanceof User && ! $user->seesAllOffices()) {
             $data['location_id'] = $user->location_id;
         }
 
