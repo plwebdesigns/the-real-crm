@@ -24,7 +24,7 @@ class LeadPolicyTest extends TestCase
     }
 
     #[DataProvider('locationOwnedModels')]
-    public function test_members_can_manage_records_at_their_location(string $model): void
+    public function test_agents_can_view_and_update_records_at_their_location_but_cannot_delete_them(string $model): void
     {
         $location = Location::factory()->create();
         $user = User::factory()->for($location)->create();
@@ -34,8 +34,28 @@ class LeadPolicyTest extends TestCase
         $this->assertTrue($user->can('create', $model));
         $this->assertTrue($user->can('view', $record));
         $this->assertTrue($user->can('update', $record));
-        $this->assertTrue($user->can('delete', $record));
-        $this->assertTrue($user->can('deleteAny', $model));
+        $this->assertFalse($user->can('delete', $record));
+        $this->assertFalse($user->can('deleteAny', $model));
+    }
+
+    #[DataProvider('locationOwnedModels')]
+    public function test_office_admin_can_delete_records_at_their_location(string $model): void
+    {
+        $location = Location::factory()->create();
+        $admin = User::factory()->admin()->for($location)->create();
+        $record = $model::factory()->recycle($location)->create();
+
+        $this->assertTrue($admin->can('delete', $record));
+        $this->assertTrue($admin->can('deleteAny', $model));
+    }
+
+    #[DataProvider('locationOwnedModels')]
+    public function test_office_admin_cannot_delete_records_at_another_location(string $model): void
+    {
+        $admin = User::factory()->admin()->create();
+        $record = $model::factory()->create();
+
+        $this->assertFalse($admin->can('delete', $record));
     }
 
     #[DataProvider('locationOwnedModels')]
@@ -60,5 +80,6 @@ class LeadPolicyTest extends TestCase
         $this->assertTrue($admin->can('view', $record));
         $this->assertTrue($admin->can('update', $record));
         $this->assertTrue($admin->can('delete', $record));
+        $this->assertTrue($admin->can('deleteAny', $model));
     }
 }

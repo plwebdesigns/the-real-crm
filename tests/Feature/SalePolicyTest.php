@@ -12,7 +12,7 @@ class SalePolicyTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
-    public function test_assigned_agent_can_manage_their_sale(): void
+    public function test_assigned_agent_can_view_and_update_their_sale_but_cannot_delete_it(): void
     {
         $location = Location::factory()->create();
         $agent = User::factory()->for($location)->create();
@@ -23,7 +23,8 @@ class SalePolicyTest extends TestCase
         $this->assertTrue($agent->can('create', Sale::class));
         $this->assertTrue($agent->can('view', $sale));
         $this->assertTrue($agent->can('update', $sale));
-        $this->assertTrue($agent->can('delete', $sale));
+        $this->assertFalse($agent->can('delete', $sale));
+        $this->assertFalse($agent->can('deleteAny', Sale::class));
     }
 
     public function test_agent_cannot_manage_another_agents_sale(): void
@@ -59,6 +60,7 @@ class SalePolicyTest extends TestCase
         $this->assertTrue($admin->can('view', $sale));
         $this->assertTrue($admin->can('update', $sale));
         $this->assertTrue($admin->can('delete', $sale));
+        $this->assertTrue($admin->can('deleteAny', Sale::class));
     }
 
     public function test_location_admin_cannot_manage_a_sale_at_another_location(): void
@@ -81,5 +83,6 @@ class SalePolicyTest extends TestCase
         $this->assertTrue($admin->can('view', $sale));
         $this->assertTrue($admin->can('update', $sale));
         $this->assertTrue($admin->can('delete', $sale));
+        $this->assertTrue($admin->can('deleteAny', Sale::class));
     }
 }

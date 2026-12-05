@@ -20,6 +20,7 @@ use App\Support\FreeText;
 use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
+use PHPUnit\Framework\Attributes\DataProvider;
 use Tests\TestCase;
 
 class LeadResourceTest extends TestCase
@@ -508,6 +509,78 @@ class LeadResourceTest extends TestCase
         $this->assertSame('Short note.', $lead->fresh()->notes);
     }
 
+    public function test_agent_cannot_delete_a_lead_from_the_edit_page(): void
+    {
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create();
+        $lead = Lead::factory()->recycle($location)->create();
+
+        Livewire::actingAs($agent)
+            ->test(EditLead::class, ['record' => $lead->getRouteKey()])
+            ->assertActionHidden('delete')
+            ->mountAction('delete')
+            ->call('callMountedAction');
+
+        $this->assertModelExists($lead);
+    }
+
+    public function test_agent_cannot_bulk_delete_leads(): void
+    {
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create();
+        $first = Lead::factory()->recycle($location)->create();
+        $second = Lead::factory()->recycle($location)->create();
+
+        Livewire::actingAs($agent)
+            ->test(ListLeads::class)
+            ->assertTableBulkActionHidden('delete')
+            ->mountTableBulkAction('delete', [$first, $second])
+            ->call('callMountedAction');
+
+        $this->assertModelExists($first);
+        $this->assertModelExists($second);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function deletingAdministrators(): array
+    {
+        return [
+            'office admin' => ['admin'],
+            'super admin' => ['superAdmin'],
+        ];
+    }
+
+    #[DataProvider('deletingAdministrators')]
+    public function test_administrator_can_delete_a_lead(string $state): void
+    {
+        $admin = $this->administrator($state);
+        $lead = Lead::factory()->recycle($this->locationFor($admin))->create();
+
+        Livewire::actingAs($admin)
+            ->test(EditLead::class, ['record' => $lead->getRouteKey()])
+            ->callAction('delete');
+
+        $this->assertModelMissing($lead);
+    }
+
+    #[DataProvider('deletingAdministrators')]
+    public function test_administrator_can_bulk_delete_leads(string $state): void
+    {
+        $admin = $this->administrator($state);
+        $location = $this->locationFor($admin);
+        $first = Lead::factory()->recycle($location)->create();
+        $second = Lead::factory()->recycle($location)->create();
+
+        Livewire::actingAs($admin)
+            ->test(ListLeads::class)
+            ->callTableBulkAction('delete', [$first, $second]);
+
+        $this->assertModelMissing($first);
+        $this->assertModelMissing($second);
+    }
+
     public function test_edit_page_links_to_create_related_lead(): void
     {
         $location = Location::factory()->create();
@@ -517,6 +590,21 @@ class LeadResourceTest extends TestCase
         Livewire::actingAs($agent)
             ->test(EditLead::class, ['record' => $lead->getRouteKey()])
             ->assertActionExists('createRelatedLead');
+    }
+
+    private function administrator(string $state): User
+    {
+        $factory = User::factory();
+
+        return match ($state) {
+            'admin' => $factory->admin()->create(),
+            'superAdmin' => $factory->superAdmin()->create(),
+        };
+    }
+
+    private function locationFor(User $user): Location
+    {
+        return $user->location ?? Location::factory()->create();
     }
 
     private function assignLead(Lead $lead, User $agent): Lead

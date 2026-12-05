@@ -21,11 +21,6 @@ class SalePolicy
         return $model instanceof Sale && $this->canAccess($user, $model);
     }
 
-    public function delete(User $user, Lead|Sale $model): bool
-    {
-        return $model instanceof Sale && $this->canAccess($user, $model);
-    }
-
     private function canAccess(User $user, Sale $sale): bool
     {
         if (! $user->canAccessLocation($sale->location_id)) {
