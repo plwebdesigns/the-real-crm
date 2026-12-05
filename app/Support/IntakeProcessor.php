@@ -88,34 +88,11 @@ class IntakeProcessor
      */
     private function findDuplicate(IntakeEndpoint $endpoint, array $payload): ?Lead
     {
-        $email = Lead::normalizeEmail(is_string($payload['email'] ?? null) ? $payload['email'] : null);
-        $phone = Lead::normalizePhone(is_string($payload['phone'] ?? null) ? $payload['phone'] : null);
-
-        if ($email !== null) {
-            $match = Lead::query()
-                ->withTrashed()
-                ->where('location_id', $endpoint->location_id)
-                ->where('email_normalized', $email)
-                ->orderBy('id')
-                ->first();
-
-            if ($match instanceof Lead) {
-                return $match;
-            }
-        }
-
-        if ($phone === null) {
-            return null;
-        }
-
-        $match = Lead::query()
-            ->withTrashed()
-            ->where('location_id', $endpoint->location_id)
-            ->where('phone_digits', $phone)
-            ->orderBy('id')
-            ->first();
-
-        return $match instanceof Lead ? $match : null;
+        return Lead::findDuplicateInOffice(
+            (int) $endpoint->location_id,
+            is_string($payload['email'] ?? null) ? $payload['email'] : null,
+            is_string($payload['phone'] ?? null) ? $payload['phone'] : null,
+        );
     }
 
     /**

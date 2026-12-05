@@ -11,8 +11,11 @@ use App\Filament\Widgets\SalesStatsOverview;
 use App\Http\Controllers\Auth\AcceptEmailVerificationController;
 use App\Http\Controllers\LeadDocumentController;
 use App\Http\Controllers\LeadEmailUnsubscribeController;
+use App\Http\Controllers\LeadImportErrorReportController;
+use App\Http\Controllers\LeadImportSampleController;
 use App\Http\Controllers\MailgunInboundWebhookController;
 use App\Http\Controllers\SaleDocumentController;
+use App\Http\Controllers\StoreLeadImportController;
 use App\Http\Middleware\EnsurePasswordIsSet;
 use App\Models\User;
 use Filament\Http\Middleware\Authenticate;
@@ -66,6 +69,17 @@ class AppPanelProvider extends PanelProvider
                 Route::get('/leads/{lead}/documents/{document}', LeadDocumentController::class)
                     ->scopeBindings()
                     ->name('leads.documents.show');
+
+                Route::post('/lead-imports', StoreLeadImportController::class)
+                    ->name('lead-imports.store');
+
+                Route::get('/lead-imports/samples/{sample}', LeadImportSampleController::class)
+                    ->where('sample', '[A-Za-z0-9\-]+\.csv')
+                    ->name('lead-imports.samples');
+
+                Route::get('/lead-imports/{leadImport}/errors', LeadImportErrorReportController::class)
+                    ->whereNumber('leadImport')
+                    ->name('lead-imports.errors');
             })
             ->renderHook(
                 PanelsRenderHook::HEAD_END,

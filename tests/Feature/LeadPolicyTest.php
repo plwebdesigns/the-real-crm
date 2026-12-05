@@ -137,6 +137,26 @@ class LeadPolicyTest extends TestCase
         $this->assertTrue($superAdmin->can('update', $unassigned));
     }
 
+    public function test_office_managers_import_only_their_office_and_agents_cannot_import(): void
+    {
+        $downtown = Location::factory()->create();
+        $westside = Location::factory()->create();
+        $manager = User::factory()->officeManager()->for($downtown)->create();
+        $agent = User::factory()->for($downtown)->create();
+        $broker = User::factory()->broker()->create();
+        $superAdmin = User::factory()->superAdmin()->create();
+
+        $this->assertTrue($manager->can('import', Lead::class));
+        $this->assertTrue($manager->can('import', [Lead::class, $downtown]));
+        $this->assertFalse($manager->can('import', [Lead::class, $westside]));
+        $this->assertFalse($agent->can('import', Lead::class));
+        $this->assertFalse($agent->can('import', [Lead::class, $downtown]));
+        $this->assertTrue($broker->can('import', [Lead::class, $westside]));
+        $this->assertTrue($superAdmin->can('import', [Lead::class, $downtown]));
+        $this->assertTrue($manager->canAdminister());
+        $this->assertFalse($manager->can('import', [Lead::class, $westside]));
+    }
+
     public function test_send_email_follows_who_can_see_the_lead(): void
     {
         $shared = Location::factory()->create();

@@ -117,6 +117,42 @@ class Lead extends Model
         return $digits === '' ? null : $digits;
     }
 
+    /**
+     * Intake and CSV import share this match. Email wins over phone.
+     * Soft-deleted leads count, and a match is not restored.
+     */
+    public static function findDuplicateInOffice(int $locationId, ?string $email, ?string $phone): ?self
+    {
+        $email = self::normalizeEmail($email);
+        $phone = self::normalizePhone($phone);
+
+        if ($email !== null) {
+            $match = self::query()
+                ->withTrashed()
+                ->where('location_id', $locationId)
+                ->where('email_normalized', $email)
+                ->orderBy('id')
+                ->first();
+
+            if ($match instanceof self) {
+                return $match;
+            }
+        }
+
+        if ($phone === null) {
+            return null;
+        }
+
+        $match = self::query()
+            ->withTrashed()
+            ->where('location_id', $locationId)
+            ->where('phone_digits', $phone)
+            ->orderBy('id')
+            ->first();
+
+        return $match instanceof self ? $match : null;
+    }
+
     public function getFullNameAttribute(): string
     {
         return "{$this->first_name} {$this->last_name}";

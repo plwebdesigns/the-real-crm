@@ -47,6 +47,7 @@ class DatabaseSeederTest extends TestCase
         ], LeadStatus::query()->orderBy('slug')->pluck('slug')->all());
         $this->assertSame([
             'car-ads',
+            'csv-import',
             'facebook',
             'instagram',
             'linkedin',

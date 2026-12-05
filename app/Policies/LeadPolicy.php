@@ -3,6 +3,8 @@
 namespace App\Policies;
 
 use App\Models\Lead;
+use App\Models\LeadImport;
+use App\Models\Location;
 use App\Models\Sale;
 use App\Models\User;
 use App\Policies\Concerns\AllowsLocationMembers;
@@ -76,6 +78,41 @@ class LeadPolicy
     }
 
     /**
+     * Office managers import into their own office. Brokers and super
+     * admins pick an office. Agents cannot import. This is not
+     * canAdminister(): that flag does not encode the office limit.
+     *
+     * Call `can('import', Lead::class)` for the screen, or
+     * `can('import', [Lead::class, $location])` for one office.
+     */
+    public function import(User $user, mixed $office = null): bool
+    {
+        if (is_string($office)) {
+            $office = null;
+        }
+
+        $location = $this->importLocation($office);
+
+        if ($user->isAgent()) {
+            return false;
+        }
+
+        if ($user->isOfficeManager()) {
+            if ($user->location_id === null) {
+                return false;
+            }
+
+            return ! $location instanceof Location || (int) $user->location_id === (int) $location->id;
+        }
+
+        if ($user->isBroker() || $user->isSuperAdmin()) {
+            return true;
+        }
+
+        return false;
+    }
+
+    /**
      * Same visibility as update, including the office's own-leads switch.
      * A trashed lead stays closed to email. Brokers are not read-only, so
      * they can send anywhere they can see the lead.
@@ -85,5 +122,18 @@ class LeadPolicy
         return ! $lead->trashed()
             && ! $user->isReadOnly()
             && $this->canSeeLead($user, $lead);
+    }
+
+    private function importLocation(mixed $office): ?Location
+    {
+        if ($office instanceof Location) {
+            return $office;
+        }
+
+        if ($office instanceof LeadImport) {
+            return $office->office;
+        }
+
+        return null;
     }
 }

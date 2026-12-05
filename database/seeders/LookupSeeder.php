@@ -45,6 +45,7 @@ class LookupSeeder extends Seeder
             ['name' => 'LinkedIn', 'slug' => 'linkedin'],
             ['name' => 'YouTube', 'slug' => 'youtube'],
             ['name' => 'Car Ads', 'slug' => 'car-ads'],
+            ['name' => 'CSV Import', 'slug' => 'csv-import'],
         ] as $source) {
             LeadSource::query()->updateOrCreate(['slug' => $source['slug']], $source);
         }

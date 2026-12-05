@@ -1,0 +1,16 @@
+First Name,Last Name,Email,Phone,Type,Status,Source,Assigned Agent,Property Location,Property Type,Price Range,Bedrooms,Bathrooms,Garage,Pool,Notes,Date Added
+Ada,Lovelace,ada@example.com,305-555-0100,buyer,New,Website,Ada Agent,"Miami, FL",Condo,$400k-$500k,2,2.0,yes,no,"Wants a balcony, quiet street",2024-01-15
+Grace,Hopper,ada@example.com,305-555-0199,seller,Qualified,Referral,,Coral Gables,Single Family,$700k+,4,3.0,yes,yes,Duplicate email of Ada,2024-02-01
+Alan,Turing,trashed@example.com,305-555-0102,buyer,New,Zillow,,Wynwood,Condo,$300k-$400k,1,1.0,no,no,Matches a trashed lead when that email already exists,2023-11-02
+No,Contact,,,buyer,New,Website,,,,,,no,no,Missing email and phone,2024-03-01
+Bad,Status,bad.status@example.com,305-555-0104,buyer,Not A Status,Website,,Miami,Condo,$200k,2,1.0,no,no,Unknown status,2024-03-02
+Linus,Torvalds,linus@example.com,305-555-0105,seller,Contacted,Referral,,"Austin, TX",Single Family,$900k,5,3.5,yes,no,Quoted comma in the city,2024-04-04
+Margaret,Hamilton,margaret@example.com,305-555-0106,renter,New,Website,,Cambridge,Condo,$500k,2,1.5,no,no,Type alias renter,2024-04-05
+Katherine,Johnson,katherine@example.com,305-555-0107,buyer,,Website,,Hampton,Single Family,$600k,3,2.0,yes,no,Blank status uses the default,2024-04-06
+Dorothy,Vaughan,,305-555-0108,buyer,New,Referral,,Hampton,Townhouse,$450k,3,2.5,yes,no,Phone only,2024-04-07
+Annie,Easley,annie@example.com,305-555-0109,vendor,New,Zillow,,Cleveland,Land,$250k,0,0.0,no,no,Type alias vendor,2024-04-08
+Radia,Perlman,radia@example.com,305-555-0110,buyer,Qualified,Website,,Boston,Condo,$800k,2,2.0,no,yes,Pool yes,2024-04-09
+Barbara,Liskov,barbara@example.com,305-555-0111,seller,New,Referral,,Cambridge,Single Family,$1.2m,4,3.0,yes,no,Historical date,2022-05-01
+Frances,Allen,frances@example.com,305-555-0112,buyer,New,Website,,"Peru, NY",Single Family,$350k,3,2.0,yes,no,"Likes condos, not high-rises",2024-05-12
+Jean,Bartik,jean@example.com,305-555-0113,buyer,Contacted,Website,,Philadelphia,Townhouse,$475k,3,2.0,no,no,Known source,2024-05-13
+Adele,Goldberg,adele@example.com,305-555-0114,other,New,Zillow,,Palo Alto,Condo,$900k,2,2.0,yes,yes,Type other,2024-05-14
