@@ -34,10 +34,44 @@ class LeadPolicy
             return false;
         }
 
+        if ($lead->trashed() && $user->isAgent()) {
+            return false;
+        }
+
         if (! $user->seesOnlyAssignedLeads()) {
             return true;
         }
 
         return $lead->agents()->whereKey($user->id)->exists();
+    }
+
+    public function restore(User $user, Lead $lead): bool
+    {
+        return $lead->trashed()
+            && $user->canAdminister()
+            && $user->canAccessLocation($lead->location_id);
+    }
+
+    public function restoreAny(User $user): bool
+    {
+        return $user->canAdminister();
+    }
+
+    /**
+     * Permanent delete is limited to brokers and super admins, and a lead
+     * that still has a sale cannot be removed.
+     */
+    public function forceDelete(User $user, Lead $lead): bool
+    {
+        if (! $user->seesAllOffices()) {
+            return false;
+        }
+
+        return ! $lead->sale()->withoutGlobalScope('lead_not_trashed')->exists();
+    }
+
+    public function forceDeleteAny(User $user): bool
+    {
+        return $user->seesAllOffices();
     }
 }

@@ -118,6 +118,31 @@ class SendDueTaskRemindersTest extends TestCase
         Notification::assertNothingSent();
     }
 
+    public function test_tasks_on_a_trashed_lead_are_not_reminded(): void
+    {
+        $this->travelTo('2026-10-15 12:00:00');
+        Notification::fake();
+
+        $assignee = User::factory()->create();
+        $lead = Lead::factory()->recycle($assignee->location)->create();
+        $task = Task::factory()->for($lead)->for($assignee)->create([
+            'due_at' => '2026-10-15 09:00:00',
+        ]);
+        $lead->delete();
+
+        $this->artisan('tasks:send-due-reminders')->assertSuccessful();
+
+        Notification::assertNothingSent();
+        $this->assertNull($task->fresh()->reminder_sent_at);
+
+        $lead->restore();
+
+        $this->artisan('tasks:send-due-reminders')->assertSuccessful();
+
+        Notification::assertSentTo($assignee, TaskDueNotification::class);
+        $this->assertNotNull($task->fresh()->reminder_sent_at);
+    }
+
     public function test_changing_the_due_time_emails_the_assignee_again(): void
     {
         $this->travelTo('2026-10-15 12:00:00');

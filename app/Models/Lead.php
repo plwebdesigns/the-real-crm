@@ -15,7 +15,9 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
+use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 #[Fillable([
     'first_name',
@@ -38,7 +40,7 @@ use Illuminate\Support\Str;
 class Lead extends Model
 {
     /** @use HasFactory<LeadFactory> */
-    use HasFactory;
+    use HasFactory, SoftDeletes;
 
     /**
      * @return array<string, string>
@@ -75,7 +77,13 @@ class Lead extends Model
             app(ActionPlanEnroller::class)->handleLeadUpdated($lead);
         });
 
-        static::deleting(function (Lead $lead): void {
+        static::forceDeleting(function (Lead $lead): void {
+            if ($lead->sale()->withoutGlobalScope('lead_not_trashed')->exists()) {
+                throw ValidationException::withMessages([
+                    'deleted_at' => 'A lead with a sale cannot be permanently deleted.',
+                ]);
+            }
+
             $lead->documents()->get()->each(
                 fn (LeadDocument $document): ?bool => $document->delete(),
             );
@@ -156,7 +164,7 @@ class Lead extends Model
      */
     public function sale(): HasOne
     {
-        return $this->hasOne(Sale::class);
+        return $this->hasOne(Sale::class)->withoutGlobalScope('lead_not_trashed');
     }
 
     /**
@@ -367,6 +375,10 @@ class Lead extends Model
     #[Scope]
     protected function visibleTo(Builder $query, User $user): Builder
     {
+        if ($user->isAgent()) {
+            $query->whereNull($query->qualifyColumn('deleted_at'));
+        }
+
         if ($user->seesAllOffices()) {
             return $query;
         }

@@ -36,11 +36,19 @@ class IntakeProcessor
 
             if (is_string($request->external_id) && $request->external_id !== '') {
                 $existing = Lead::query()
+                    ->withTrashed()
                     ->where('intake_endpoint_id', $endpoint->id)
                     ->where('external_id', $request->external_id)
                     ->first();
 
                 if ($existing instanceof Lead) {
+                    if ($existing->trashed()) {
+                        $this->recordRepeat($existing, $endpoint, $payload);
+                        $this->finish($request, $existing, duplicate: true);
+
+                        return;
+                    }
+
                     $this->finish($request, $existing, duplicate: false);
 
                     return;
@@ -85,6 +93,7 @@ class IntakeProcessor
 
         if ($email !== null) {
             $match = Lead::query()
+                ->withTrashed()
                 ->where('location_id', $endpoint->location_id)
                 ->where('email_normalized', $email)
                 ->orderBy('id')
@@ -100,6 +109,7 @@ class IntakeProcessor
         }
 
         $match = Lead::query()
+            ->withTrashed()
             ->where('location_id', $endpoint->location_id)
             ->where('phone_digits', $phone)
             ->orderBy('id')
@@ -175,6 +185,12 @@ class IntakeProcessor
             'happened_at' => now(),
         ]);
 
+        if ($lead->trashed()) {
+            $this->notifyOfficeAdmins($endpoint, $lead, repeat: true, trashed: true);
+
+            return;
+        }
+
         $agent = $lead->agents()->orderBy('users.id')->first();
 
         if ($agent instanceof User) {
@@ -197,7 +213,7 @@ class IntakeProcessor
         ]);
     }
 
-    private function notifyOfficeAdmins(IntakeEndpoint $endpoint, Lead $lead, bool $repeat = false): void
+    private function notifyOfficeAdmins(IntakeEndpoint $endpoint, Lead $lead, bool $repeat = false, bool $trashed = false): void
     {
         $admins = User::query()
             ->where('location_id', $endpoint->location_id)
@@ -207,7 +223,7 @@ class IntakeProcessor
             ->get();
 
         foreach ($admins as $admin) {
-            $admin->notify((new NewLeadAssigned($lead, unassigned: true, repeat: $repeat))->afterCommit());
+            $admin->notify((new NewLeadAssigned($lead, unassigned: true, repeat: $repeat, trashed: $trashed))->afterCommit());
         }
     }
 

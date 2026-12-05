@@ -736,7 +736,7 @@ class LeadResourceTest extends TestCase
             ->test(EditLead::class, ['record' => $lead->getRouteKey()])
             ->callAction('delete');
 
-        $this->assertModelMissing($lead);
+        $this->assertSoftDeleted($lead);
     }
 
     #[DataProvider('deletingAdministrators')]
@@ -751,8 +751,8 @@ class LeadResourceTest extends TestCase
             ->test(ListLeads::class)
             ->callTableBulkAction('delete', [$first, $second]);
 
-        $this->assertModelMissing($first);
-        $this->assertModelMissing($second);
+        $this->assertSoftDeleted($first);
+        $this->assertSoftDeleted($second);
     }
 
     public function test_edit_page_links_to_create_related_lead(): void

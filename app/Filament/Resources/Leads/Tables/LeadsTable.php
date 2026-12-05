@@ -14,13 +14,19 @@ use App\Support\ActionPlanEnroller;
 use Filament\Actions\Action;
 use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
+use Filament\Actions\DeleteAction;
 use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\ForceDeleteBulkAction;
+use Filament\Actions\RestoreAction;
+use Filament\Actions\RestoreBulkAction;
 use Filament\Forms\Components\Select;
 use Filament\Notifications\Notification;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
+use Filament\Tables\Filters\TrashedFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
@@ -87,9 +93,16 @@ class LeadsTable
                     ->toggleable(isToggledHiddenByDefault: true),
             ])
             ->defaultSort('created_at', 'desc')
-            ->filters(LeadFilters::tableFilters())
+            ->filters([
+                ...LeadFilters::tableFilters(),
+                TrashedFilter::make()
+                    ->visible(fn (): bool => auth()->user()?->canAdminister() ?? false),
+            ])
             ->recordActions([
                 EditAction::make(),
+                RestoreAction::make(),
+                ForceDeleteAction::make(),
+                DeleteAction::make(),
                 self::logActivityAction(),
                 self::enrollInPlanAction(),
                 self::removeFromPlanAction(),
@@ -102,6 +115,8 @@ class LeadsTable
             ->toolbarActions([
                 BulkActionGroup::make([
                     self::enrollInPlanBulkAction(),
+                    RestoreBulkAction::make(),
+                    ForceDeleteBulkAction::make(),
                     DeleteBulkAction::make(),
                 ]),
             ]);

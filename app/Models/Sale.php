@@ -56,6 +56,10 @@ class Sale extends Model
 
     protected static function booted(): void
     {
+        static::addGlobalScope('lead_not_trashed', function (Builder $builder): void {
+            $builder->whereHas('lead');
+        });
+
         static::saving(function (Sale $sale): void {
             if ($sale->isDirty('lead_id')) {
                 $sale->unsetRelation('lead');

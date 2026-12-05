@@ -53,12 +53,16 @@ class LeadActivityTest extends TestCase
         $this->assertSame([$touchedLater->id, $touchedEarlier->id], $orderedIds);
     }
 
-    public function test_deleting_a_lead_deletes_its_activities(): void
+    public function test_force_deleting_a_lead_deletes_its_activities(): void
     {
         $lead = Lead::factory()->create();
         $activity = LeadActivity::factory()->for($lead)->create();
 
         $lead->delete();
+
+        $this->assertModelExists($activity);
+
+        $lead->forceDelete();
 
         $this->assertModelMissing($activity);
     }

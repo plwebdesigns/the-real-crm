@@ -23,6 +23,7 @@ class NewLeadAssigned extends Notification implements ShouldQueue
         public Lead $lead,
         public bool $unassigned = false,
         public bool $repeat = false,
+        public bool $trashed = false,
     ) {}
 
     /**
@@ -72,6 +73,10 @@ class NewLeadAssigned extends Notification implements ShouldQueue
     {
         $name = $this->lead->full_name;
 
+        if ($this->trashed) {
+            return "Deleted lead sent another inquiry: {$name}";
+        }
+
         if ($this->unassigned) {
             return "New lead needs an agent: {$name}";
         }
@@ -86,6 +91,10 @@ class NewLeadAssigned extends Notification implements ShouldQueue
     private function body(): string
     {
         $name = $this->lead->full_name;
+
+        if ($this->trashed) {
+            return "{$name} is in the trash. Restore the lead to keep working it. A new lead was not created.";
+        }
 
         if ($this->unassigned) {
             return "{$name} arrived and nobody in the routing pool is available.";
