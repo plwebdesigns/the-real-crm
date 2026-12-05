@@ -60,7 +60,8 @@ class LeadEmailForm
                 ->required()
                 ->maxLength(255)
                 ->live()
-                ->visible(! $blocked),
+                ->visible(! $blocked)
+                ->aboveContent(LeadEmailMerge::buttonRow()),
             Textarea::make('body')
                 ->label('Message')
                 ->required()
@@ -68,7 +69,7 @@ class LeadEmailForm
                 ->maxLength(FreeText::MAX_LENGTH)
                 ->live()
                 ->visible(! $blocked)
-                ->helperText('Merge fields: {first_name}, {agent_name}, and {property_location}.'),
+                ->aboveContent(LeadEmailMerge::buttonRow()),
             TextEntry::make('preview')
                 ->label('Preview')
                 ->visible(! $blocked)

@@ -5,6 +5,7 @@ namespace App\Filament\Resources\EmailTemplates\Schemas;
 use App\Models\Location;
 use App\Models\User;
 use App\Support\FreeText;
+use App\Support\LeadEmailMerge;
 use Filament\Forms\Components\Select;
 use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
@@ -43,12 +44,13 @@ class EmailTemplateForm
                 TextInput::make('subject')
                     ->required()
                     ->maxLength(255)
-                    ->helperText('Merge fields: {first_name}, {agent_name}, and {property_location}.'),
+                    ->aboveContent(LeadEmailMerge::buttonRow()),
                 Textarea::make('body')
                     ->required()
                     ->rows(8)
                     ->maxLength(FreeText::MAX_LENGTH)
-                    ->columnSpanFull(),
+                    ->columnSpanFull()
+                    ->aboveContent(LeadEmailMerge::buttonRow()),
             ]);
     }
 }

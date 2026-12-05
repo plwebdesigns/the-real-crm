@@ -19,6 +19,7 @@ use App\Models\Location;
 use App\Models\Task;
 use App\Models\User;
 use App\Support\EmailTaskCompletion;
+use App\Support\LeadEmailMerge;
 use App\Support\SendLeadEmail;
 use Filament\Actions\Exceptions\ActionNotResolvableException;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -32,6 +33,44 @@ use Tests\TestCase;
 class SendLeadEmailTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function test_send_dialog_shows_a_button_for_each_merge_field(): void
+    {
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create();
+        $lead = Lead::factory()->recycle($location)->create();
+
+        $component = Livewire::actingAs($agent)
+            ->test(ListLeads::class)
+            ->mountTableAction('sendEmail', $lead);
+
+        foreach (LeadEmailMerge::fields() as $token => $label) {
+            $component->assertMountedActionModalSee($label);
+            $component->assertMountedActionModalSee('data-merge-field="'.$token.'"', escape: false);
+        }
+    }
+
+    public function test_each_merge_field_is_replaced_from_the_same_list(): void
+    {
+        $lead = Lead::factory()->make([
+            'first_name' => 'Grace',
+            'location' => 'Coral Gables',
+        ]);
+        $agent = User::factory()->make([
+            'name' => 'Ada Agent',
+        ]);
+
+        $template = implode(' ', array_keys(LeadEmailMerge::fields()));
+        $result = (new LeadEmailMerge)->apply($template, $lead, $agent);
+
+        foreach (array_keys(LeadEmailMerge::fields()) as $token) {
+            $this->assertStringNotContainsString($token, $result);
+        }
+
+        $this->assertStringContainsString('Grace', $result);
+        $this->assertStringContainsString('Ada Agent', $result);
+        $this->assertStringContainsString('Coral Gables', $result);
+    }
 
     public function test_agent_queues_an_email_and_logs_an_outgoing_activity(): void
     {

@@ -414,7 +414,7 @@ Outbound does not wait on the inbound route. Lead mail is queued either way. On 
 
 ### What the CRM stores
 
-Office managers, brokers, and super admins manage templates under Settings → Email templates. Templates belong to one office. Merge fields are `{first_name}`, `{agent_name}`, and `{property_location}`. The mailing address is `locations.address`, edited on Office settings (any office manager for their office, or a broker or super admin for any office) and on the Locations form. Every outbound footer includes that address when it is set, plus the unsubscribe link.
+Office managers, brokers, and super admins manage templates under Settings → Email templates. Templates belong to one office. Subject and message each have a button for every merge field (`{first_name}`, `{agent_name}`, and `{property_location}`). The button inserts that token at the cursor, or at the end of the field when it is not focused. The mailing address is `locations.address`, edited on Office settings (any office manager for their office, or a broker or super admin for any office) and on the Locations form. Every outbound footer includes that address when it is set, plus the unsubscribe link.
 
 An outbound email is an activity with `direction` `out`. A reply is `direction` `in`. `meta` holds `subject`, `message_id`, and `status` (`queued`, `logged` when `APP_ENV` is local, or `received`). Older activities leave both columns empty. Mailgun delivered and bounced events are not applied to `meta.status` in this version.
 

@@ -8,6 +8,7 @@ use App\Filament\Resources\EmailTemplates\Pages\EditEmailTemplate;
 use App\Models\EmailTemplate;
 use App\Models\Location;
 use App\Models\User;
+use App\Support\LeadEmailMerge;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -15,6 +16,18 @@ use Tests\TestCase;
 class EmailTemplateResourceTest extends TestCase
 {
     use LazilyRefreshDatabase;
+
+    public function test_template_form_shows_a_button_for_each_merge_field(): void
+    {
+        $manager = User::factory()->officeManager()->create();
+
+        $component = Livewire::actingAs($manager)->test(CreateEmailTemplate::class);
+
+        foreach (LeadEmailMerge::fields() as $token => $label) {
+            $component->assertSee($label);
+            $component->assertSeeHtml('data-merge-field="'.$token.'"');
+        }
+    }
 
     public function test_office_manager_creates_a_template_for_their_office(): void
     {
