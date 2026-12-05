@@ -19,7 +19,7 @@ trait ConstrainsUserLocationFields
             return $data;
         }
 
-        if ($actor->isSuperAdmin()) {
+        if ($actor->seesAllOffices()) {
             $role = UserRole::parse($data['role'] ?? null);
             $data['role'] = $role->value;
 

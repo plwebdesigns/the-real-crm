@@ -50,21 +50,23 @@ class LocationIsolationTest extends TestCase
             ->assertOk();
     }
 
-    public function test_broker_can_see_a_lead_in_any_office_and_cannot_open_the_editor(): void
+    public function test_broker_can_open_and_save_a_lead_in_any_office(): void
     {
         $broker = User::factory()->broker()->create();
         $lead = Lead::factory()->create(['first_name' => 'Visible']);
 
         Livewire::actingAs($broker)
             ->test(ListLeads::class)
-            ->assertCanSeeTableRecords([$lead])
-            ->assertTableActionHidden('edit', $lead);
+            ->assertCanSeeTableRecords([$lead]);
 
         $this->actingAs($broker)
             ->get(LeadResource::getUrl('edit', ['record' => $lead], isAbsolute: false))
-            ->assertForbidden();
+            ->assertOk();
 
-        $this->assertSame('Visible', $lead->fresh()->first_name);
+        $lead->update(['first_name' => 'Edited']);
+
+        $this->assertTrue($broker->can('update', $lead));
+        $this->assertSame('Edited', $lead->fresh()->first_name);
     }
 
     public function test_agent_cannot_open_another_locations_lead(): void

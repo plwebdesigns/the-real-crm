@@ -32,7 +32,7 @@ class EditLead extends EditRecord
     {
         $user = auth()->user();
 
-        if ($user instanceof User && ! $user->isSuperAdmin()) {
+        if ($user instanceof User && ! $user->seesAllOffices()) {
             unset($data['location_id']);
         }
 

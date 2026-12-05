@@ -81,9 +81,10 @@ class LeadRouter
     }
 
     /**
-     * Paused agents, deactivated users, and anyone who is not an agent stay
-     * in the pool and are skipped. Membership rows for another office are
-     * skipped too.
+     * Paused agents, deactivated users, brokers, and anyone who is not an
+     * agent stay in the pool and are skipped. Brokers receive leads by
+     * manual assignment, not round-robin. Membership rows for another office
+     * are skipped too.
      *
      * @return Collection<int, User>
      */

@@ -48,17 +48,17 @@ class TaskPolicyTest extends TestCase
         $this->assertTrue($admin->can('delete', $task));
     }
 
-    public function test_broker_can_view_a_task_in_any_office_and_cannot_change_it(): void
+    public function test_broker_can_manage_a_task_in_any_office(): void
     {
         $broker = User::factory()->broker()->create();
         $task = Task::factory()->create();
 
         $this->assertTrue($broker->can('viewAny', Task::class));
-        $this->assertFalse($broker->can('create', Task::class));
+        $this->assertTrue($broker->can('create', Task::class));
         $this->assertTrue($broker->can('view', $task));
-        $this->assertFalse($broker->can('update', $task));
-        $this->assertFalse($broker->can('delete', $task));
-        $this->assertFalse($broker->can('deleteAny', Task::class));
+        $this->assertTrue($broker->can('update', $task));
+        $this->assertTrue($broker->can('delete', $task));
+        $this->assertTrue($broker->can('deleteAny', Task::class));
     }
 
     public function test_office_manager_can_manage_tasks_for_leads_in_their_office(): void

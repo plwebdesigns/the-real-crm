@@ -28,7 +28,7 @@ class EditActionPlan extends EditRecord
         $data = ActionPlanForm::normalizePlan($data);
         $user = auth()->user();
 
-        if ($user instanceof User && ! $user->isSuperAdmin()) {
+        if ($user instanceof User && ! $user->seesAllOffices()) {
             unset($data['location_id']);
         }
 

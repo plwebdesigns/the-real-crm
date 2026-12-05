@@ -66,7 +66,7 @@ class ActionPlanPolicy
             return false;
         }
 
-        if ($user->isSuperAdmin()) {
+        if ($user->seesAllOffices()) {
             return true;
         }
 

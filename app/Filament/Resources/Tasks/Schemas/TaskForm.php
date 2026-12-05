@@ -104,18 +104,26 @@ class TaskForm
                                 return $query->whereRaw('0 = 1');
                             }
 
-                            $query->visibleTo($actor)->whereNull('deactivated_at')->orderBy('name');
+                            $query->whereNull('deactivated_at')->orderBy('name');
 
                             $leadId = self::leadId($owner, $get);
 
                             if ($leadId === null) {
-                                return $query;
+                                if ($actor->seesAllOffices()) {
+                                    return $query;
+                                }
+
+                                return $query->where(function (Builder $query) use ($actor): void {
+                                    $query->where('location_id', $actor->location_id)
+                                        ->orWhere('role', UserRole::Broker);
+                                });
                             }
 
                             $locationId = Lead::query()->whereKey($leadId)->value('location_id');
 
                             return $query->where(function (Builder $query) use ($locationId): void {
-                                $query->where('role', UserRole::SuperAdmin);
+                                $query->where('role', UserRole::SuperAdmin)
+                                    ->orWhere('role', UserRole::Broker);
 
                                 if ($locationId !== null) {
                                     $query->orWhere('location_id', $locationId);

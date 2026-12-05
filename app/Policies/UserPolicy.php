@@ -36,7 +36,7 @@ class UserPolicy
      */
     public function delete(User $user, User $model): bool
     {
-        if (! $user->isSuperAdmin()) {
+        if (! $user->seesAllOffices()) {
             return false;
         }
 
@@ -45,7 +45,7 @@ class UserPolicy
 
     public function deleteAny(User $user): bool
     {
-        return $user->isSuperAdmin();
+        return $user->seesAllOffices();
     }
 
     public function deactivate(User $user, User $model): bool
@@ -73,7 +73,7 @@ class UserPolicy
      */
     private function administers(User $user, User $model): bool
     {
-        if ($user->isSuperAdmin()) {
+        if ($user->seesAllOffices()) {
             return true;
         }
 
@@ -86,7 +86,7 @@ class UserPolicy
 
     private function mayChangeActiveState(User $user, User $model): bool
     {
-        if ($user->isSuperAdmin()) {
+        if ($user->seesAllOffices()) {
             return ! $this->wouldRemoveLastActiveSuperAdmin($model);
         }
 

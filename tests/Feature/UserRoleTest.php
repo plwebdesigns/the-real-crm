@@ -98,7 +98,7 @@ class UserRoleTest extends TestCase
         return [
             'agent' => ['agent', self::helperRow(agent: true, requiresLocation: true)],
             'office manager' => ['officeManager', self::helperRow(officeManager: true, administer: true, requiresLocation: true)],
-            'broker' => ['broker', self::helperRow(broker: true, allOffices: true, readOnly: true)],
+            'broker' => ['broker', self::helperRow(broker: true, administer: true, allOffices: true)],
             'super admin' => ['superAdmin', self::helperRow(superAdmin: true, administer: true, allOffices: true)],
         ];
     }

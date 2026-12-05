@@ -149,7 +149,8 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
     }
 
     /**
-     * Office manager or super admin. Replaces the old `is_admin` flag.
+     * Office manager, broker, or super admin. Replaces the old `is_admin` flag.
+     * Brokers administer the firm the way a super admin does.
      */
     public function canAdminister(): bool
     {
@@ -157,8 +158,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
     }
 
     /**
-     * Broker or super admin. Replaces `is_super_admin` where the check was
-     * about seeing every office, not about editing.
+     * Broker or super admin. Firm-wide lists and the edits a super admin can make.
      */
     public function seesAllOffices(): bool
     {
@@ -266,6 +266,33 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         }
 
         return $query->where('location_id', $locationId);
+    }
+
+    /**
+     * People who can be put on a lead or a sale for an office: that office's
+     * users, plus brokers. Brokers have no office of their own. Super admins
+     * are left out because they do not take leads.
+     *
+     * A null office means "any office", which is the firm-wide picker before
+     * an office is chosen.
+     *
+     * @param  Builder<User>  $query
+     * @return Builder<User>
+     */
+    #[Scope]
+    protected function assignableForOffice(Builder $query, ?int $locationId): Builder
+    {
+        return $query->where(function (Builder $query) use ($locationId): void {
+            $query->where($query->qualifyColumn('role'), UserRole::Broker);
+
+            if ($locationId === null) {
+                $query->orWhereNotNull($query->qualifyColumn('location_id'));
+
+                return;
+            }
+
+            $query->orWhere($query->qualifyColumn('location_id'), $locationId);
+        })->whereNull($query->qualifyColumn('deactivated_at'));
     }
 
     /**

@@ -84,16 +84,16 @@ class LeadPolicyTest extends TestCase
     }
 
     #[DataProvider('locationOwnedModels')]
-    public function test_broker_can_view_a_lead_in_any_office_and_cannot_change_it(string $model): void
+    public function test_broker_can_manage_a_lead_in_any_office(string $model): void
     {
         $broker = User::factory()->broker()->create();
         $record = $model::factory()->create();
 
         $this->assertTrue($broker->can('viewAny', $model));
-        $this->assertFalse($broker->can('create', $model));
+        $this->assertTrue($broker->can('create', $model));
         $this->assertTrue($broker->can('view', $record));
-        $this->assertFalse($broker->can('update', $record));
-        $this->assertFalse($broker->can('delete', $record));
-        $this->assertFalse($broker->can('deleteAny', $model));
+        $this->assertTrue($broker->can('update', $record));
+        $this->assertTrue($broker->can('delete', $record));
+        $this->assertTrue($broker->can('deleteAny', $model));
     }
 }

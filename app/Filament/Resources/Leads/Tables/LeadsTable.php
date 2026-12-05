@@ -245,7 +245,7 @@ class LeadsTable
 
         $query = ActionPlan::query()->where('is_active', true)->orderBy('name');
 
-        if (! $user->isSuperAdmin()) {
+        if (! $user->seesAllOffices()) {
             $query->forOffice($user->location_id);
         }
 

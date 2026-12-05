@@ -86,16 +86,16 @@ class SalePolicyTest extends TestCase
         $this->assertTrue($admin->can('deleteAny', Sale::class));
     }
 
-    public function test_broker_can_view_any_sale_and_cannot_change_it(): void
+    public function test_broker_can_manage_a_sale_in_any_office(): void
     {
         $broker = User::factory()->broker()->create();
         $sale = Sale::factory()->create();
 
         $this->assertTrue($broker->can('viewAny', Sale::class));
-        $this->assertFalse($broker->can('create', Sale::class));
+        $this->assertTrue($broker->can('create', Sale::class));
         $this->assertTrue($broker->can('view', $sale));
-        $this->assertFalse($broker->can('update', $sale));
-        $this->assertFalse($broker->can('delete', $sale));
-        $this->assertFalse($broker->can('deleteAny', Sale::class));
+        $this->assertTrue($broker->can('update', $sale));
+        $this->assertTrue($broker->can('delete', $sale));
+        $this->assertTrue($broker->can('deleteAny', Sale::class));
     }
 }

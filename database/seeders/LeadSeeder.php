@@ -6,6 +6,7 @@ use App\Models\Lead;
 use App\Models\LeadActivity;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
+use App\Models\Location;
 use App\Models\User;
 use Carbon\CarbonInterface;
 use DateTimeInterface;
@@ -69,6 +70,38 @@ class LeadSeeder extends Seeder
                 $this->ensureStaleWorkingLeads($user, $leads);
                 $this->seedSpeedToLead($user, $leads);
             });
+
+        $this->seedBrokerLeads();
+    }
+
+    /**
+     * The broker has no office and is not in a routing pool. A few Downtown
+     * leads are assigned by hand so the demo dashboard has a pipeline.
+     */
+    private function seedBrokerLeads(): void
+    {
+        $broker = User::query()->where('email', 'broker@example.com')->first();
+        $downtown = Location::query()->where('name', 'Downtown')->first();
+        $status = LeadStatus::query()->where('slug', 'qualified')->first();
+        $source = LeadSource::query()->where('slug', 'referral')->first();
+
+        if (! $broker instanceof User || ! $downtown instanceof Location || ! $status instanceof LeadStatus || ! $source instanceof LeadSource) {
+            return;
+        }
+
+        $leads = Lead::factory()
+            ->count(3)
+            ->create([
+                'lead_status_id' => $status->id,
+                'lead_source_id' => $source->id,
+                'location_id' => $downtown->id,
+                'assigned_at' => now(),
+            ]);
+
+        $broker->leads()->attach($leads->modelKeys(), [
+            'created_at' => now(),
+            'updated_at' => now(),
+        ]);
     }
 
     /**

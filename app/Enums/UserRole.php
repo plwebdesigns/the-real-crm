@@ -23,20 +23,22 @@ enum UserRole: string implements HasLabel
     }
 
     /**
-     * Office managers and super admins. This is what `is_admin` meant:
-     * a super admin was also an administrator.
+     * Office managers, brokers, and super admins. This is what `is_admin`
+     * meant for office managers and super admins. Brokers are included
+     * because they have the same write access as a super admin.
      */
     public function canAdminister(): bool
     {
         return match ($this) {
-            self::OfficeManager, self::SuperAdmin => true,
-            self::Agent, self::Broker => false,
+            self::OfficeManager, self::Broker, self::SuperAdmin => true,
+            self::Agent => false,
         };
     }
 
     /**
-     * Brokers and super admins. This is what most `is_super_admin` checks
-     * meant: firm-wide visibility, not the permission to edit.
+     * Brokers and super admins. Firm-wide visibility and the writes that
+     * used to be super-admin only. A broker also works their own deals.
+     * A super admin does not.
      */
     public function seesAllOffices(): bool
     {
@@ -46,9 +48,12 @@ enum UserRole: string implements HasLabel
         };
     }
 
+    /**
+     * No current role is read-only. The check stays so a later role can opt in.
+     */
     public function isReadOnly(): bool
     {
-        return $this === self::Broker;
+        return false;
     }
 
     public function requiresLocation(): bool

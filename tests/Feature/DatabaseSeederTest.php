@@ -62,8 +62,8 @@ class DatabaseSeederTest extends TestCase
             'closed',
             'pending',
         ], SaleStatus::query()->orderBy('slug')->pluck('slug')->all());
-        $this->assertDatabaseCount(Lead::class, 553);
-        $this->assertDatabaseCount(Sale::class, 132);
+        $this->assertDatabaseCount(Lead::class, 556);
+        $this->assertDatabaseCount(Sale::class, 133);
     }
 
     public function test_each_office_has_an_intake_endpoint_and_routed_leads(): void
@@ -218,6 +218,13 @@ class DatabaseSeederTest extends TestCase
         $this->assertSame(UserRole::Broker, $broker->role);
         $this->assertNull($broker->location_id);
         $this->assertTrue(password_verify('Password123', $broker->password));
+        $this->assertSame(3, $broker->leads()->count());
+        $this->assertSame(1, $broker->sales()->count());
+        $this->assertTrue($broker->sales()->whereHas(
+            'status',
+            fn (Builder $status): Builder => $status->where('slug', 'closed'),
+        )->exists());
+        $this->assertSame('Downtown', $broker->leads()->first()?->office?->name);
 
         $this->assertSame(36, Task::query()->visibleTo($demo)->whereNull('action_plan_enrollment_id')->count());
         $this->assertSame(36, Task::query()->visibleTo($downtownAdmin)->whereNull('action_plan_enrollment_id')->count());

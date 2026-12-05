@@ -47,16 +47,16 @@ class LocationPolicyTest extends TestCase
         $this->assertFalse($agent->can('deleteAny', Location::class));
     }
 
-    public function test_broker_can_view_locations_and_cannot_change_them(): void
+    public function test_broker_can_manage_locations(): void
     {
         $broker = User::factory()->broker()->create();
         $location = Location::factory()->create();
 
         $this->assertTrue($broker->can('viewAny', Location::class));
         $this->assertTrue($broker->can('view', $location));
-        $this->assertFalse($broker->can('create', Location::class));
-        $this->assertFalse($broker->can('update', $location));
-        $this->assertFalse($broker->can('delete', $location));
-        $this->assertFalse($broker->can('deleteAny', Location::class));
+        $this->assertTrue($broker->can('create', Location::class));
+        $this->assertTrue($broker->can('update', $location));
+        $this->assertTrue($broker->can('delete', $location));
+        $this->assertTrue($broker->can('deleteAny', Location::class));
     }
 }

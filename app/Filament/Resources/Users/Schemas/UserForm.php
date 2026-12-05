@@ -33,7 +33,7 @@ class UserForm
                     ->required()
                     ->native(false)
                     ->live()
-                    ->disabled(fn (): bool => ! self::actorIsSuperAdmin())
+                    ->disabled(fn (): bool => ! self::actorSeesAllOffices())
                     ->dehydrated()
                     ->afterStateUpdated(function (Set $set, mixed $state): void {
                         if (! UserRole::parse($state)->requiresLocation()) {
@@ -45,7 +45,7 @@ class UserForm
                     ->relationship('location', 'name')
                     ->searchable()
                     ->preload()
-                    ->visible(fn (): bool => self::actorIsSuperAdmin())
+                    ->visible(fn (): bool => self::actorSeesAllOffices())
                     ->required(fn (Get $get): bool => UserRole::parse($get('role'))->requiresLocation())
                     ->disabled(fn (Get $get): bool => ! UserRole::parse($get('role'))->requiresLocation()),
                 Toggle::make('routing_paused')
@@ -59,7 +59,7 @@ class UserForm
      */
     private static function roleOptions(): array
     {
-        $roles = self::actorIsSuperAdmin()
+        $roles = self::actorSeesAllOffices()
             ? UserRole::cases()
             : [UserRole::Agent];
 
@@ -72,10 +72,10 @@ class UserForm
         return $options;
     }
 
-    private static function actorIsSuperAdmin(): bool
+    private static function actorSeesAllOffices(): bool
     {
         $user = auth()->user();
 
-        return $user instanceof User && $user->isSuperAdmin();
+        return $user instanceof User && $user->seesAllOffices();
     }
 }

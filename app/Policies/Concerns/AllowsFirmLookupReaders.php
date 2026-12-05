@@ -5,8 +5,8 @@ namespace App\Policies\Concerns;
 use App\Models\User;
 
 /**
- * Firm-wide lookup rows. Office managers and brokers may read them.
- * Only a super admin may change them, because a slug is shared by every office.
+ * Firm-wide lookup rows. Office managers may read them.
+ * Brokers and super admins may change them. The rows are still firm-wide.
  */
 trait AllowsFirmLookupReaders
 {
@@ -22,21 +22,21 @@ trait AllowsFirmLookupReaders
 
     public function create(User $user): bool
     {
-        return $user->isSuperAdmin();
+        return $user->seesAllOffices();
     }
 
     public function update(User $user, mixed $model): bool
     {
-        return $user->isSuperAdmin();
+        return $user->seesAllOffices();
     }
 
     public function delete(User $user, mixed $model): bool
     {
-        return $user->isSuperAdmin();
+        return $user->seesAllOffices();
     }
 
     public function deleteAny(User $user): bool
     {
-        return $user->isSuperAdmin();
+        return $user->seesAllOffices();
     }
 }

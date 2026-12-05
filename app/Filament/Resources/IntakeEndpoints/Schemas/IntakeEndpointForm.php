@@ -34,8 +34,8 @@ class IntakeEndpointForm
                     ->options(fn (): array => Location::query()->orderBy('name')->pluck('name', 'id')->all())
                     ->searchable()
                     ->live()
-                    ->visible(fn (): bool => (bool) auth()->user()?->isSuperAdmin())
-                    ->required(fn (string $operation): bool => $operation === 'create' && (bool) auth()->user()?->isSuperAdmin())
+                    ->visible(fn (): bool => (bool) auth()->user()?->seesAllOffices())
+                    ->required(fn (string $operation): bool => $operation === 'create' && (bool) auth()->user()?->seesAllOffices())
                     ->disabled(fn (string $operation): bool => $operation === 'edit')
                     ->dehydrated(fn (string $operation): bool => $operation === 'create'),
                 Select::make('agent_ids')
@@ -64,7 +64,7 @@ class IntakeEndpointForm
                         return $livewire instanceof EditIntakeEndpoint
                             && filled($livewire->revealedSecret)
                             && $user instanceof User
-                            && ! $user->isReadOnly();
+                            && $user->can('update', $livewire->getRecord());
                     })
                     ->copyable()
                     ->helperText('Copy this secret now. It will not be shown again.'),
@@ -82,7 +82,7 @@ class IntakeEndpointForm
         $user = auth()->user();
         $locationId = null;
 
-        if ($user instanceof User && ! $user->isSuperAdmin()) {
+        if ($user instanceof User && ! $user->seesAllOffices()) {
             $locationId = $user->location_id;
         } elseif (is_numeric($get('location_id'))) {
             $locationId = (int) $get('location_id');

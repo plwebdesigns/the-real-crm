@@ -69,6 +69,48 @@ class SaleSeeder extends Seeder
                 $this->createSale($user, $lead, $statuses, $clock, $quarter);
             }
         });
+
+        $this->seedBrokerSale($clock);
+    }
+
+    /**
+     * One closed Downtown sale on the broker's pipeline, so commission
+     * statements and the personal dashboard have a split to show.
+     */
+    private function seedBrokerSale(SeedClock $clock): void
+    {
+        $broker = User::query()->where('email', 'broker@example.com')->first();
+        $lead = $broker?->leads()->orderBy('leads.id')->first();
+        $closed = SaleStatus::query()->where('slug', 'closed')->first();
+
+        if (! $broker instanceof User || ! $lead instanceof Lead || ! $closed instanceof SaleStatus) {
+            return;
+        }
+
+        $occurredAt = $clock->at(now());
+
+        $sale = Sale::factory()
+            ->withoutAgents()
+            ->for($lead)
+            ->create([
+                'sale_status_id' => $closed->id,
+                'street_address' => '18 Broker Lane',
+                'price' => 425000,
+                'commission_percentage' => '3.0',
+                'closed_at' => $occurredAt,
+                'created_at' => $occurredAt,
+                'updated_at' => $occurredAt,
+            ]);
+
+        $sale->agents()->attach($broker->id, [
+            'commission_percent' => 100,
+            'net_commission' => SaleUser::netCommissionFor(
+                Sale::remainingCommissionFor($sale->gross_commission, $sale->brokerage_fee),
+                100,
+            ),
+        ]);
+
+        $this->seedChecklistDocuments($sale, $broker, $clock);
     }
 
     /**

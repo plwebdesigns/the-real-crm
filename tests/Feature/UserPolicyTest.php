@@ -69,18 +69,23 @@ class UserPolicyTest extends TestCase
         $this->assertFalse($admin->can('deactivate', $admin));
     }
 
-    public function test_broker_can_view_users_and_cannot_change_them(): void
+    public function test_broker_can_manage_users_the_way_a_super_admin_can(): void
     {
         $broker = User::factory()->broker()->create();
         $agent = User::factory()->create();
+        $deactivated = User::factory()->deactivated()->create();
+        $superAdmin = User::factory()->superAdmin()->create();
 
         $this->assertTrue($broker->can('viewAny', User::class));
         $this->assertTrue($broker->can('view', $agent));
-        $this->assertFalse($broker->can('create', User::class));
-        $this->assertFalse($broker->can('update', $agent));
-        $this->assertFalse($broker->can('delete', $agent));
-        $this->assertFalse($broker->can('deactivate', $agent));
-        $this->assertFalse($broker->can('reactivate', $agent));
+        $this->assertTrue($broker->can('create', User::class));
+        $this->assertTrue($broker->can('update', $agent));
+        $this->assertTrue($broker->can('update', $superAdmin));
+        $this->assertTrue($broker->can('delete', $agent));
+        $this->assertTrue($broker->can('deleteAny', User::class));
+        $this->assertTrue($broker->can('deactivate', $agent));
+        $this->assertTrue($broker->can('reactivate', $deactivated));
+        $this->assertFalse($broker->can('deactivate', $superAdmin));
     }
 
     public function test_super_admin_cannot_deactivate_or_delete_the_last_active_super_admin(): void

@@ -342,7 +342,7 @@ class ActionPlanEnrollmentTest extends TestCase
         $this->assertSame(0, ActionPlanEnrollment::query()->count());
     }
 
-    public function test_a_broker_cannot_enroll_a_lead(): void
+    public function test_a_broker_can_enroll_a_lead_in_any_office(): void
     {
         $broker = User::factory()->broker()->create();
         $lead = Lead::factory()->create();
@@ -350,10 +350,12 @@ class ActionPlanEnrollmentTest extends TestCase
 
         Livewire::actingAs($broker)
             ->test(ListLeads::class)
-            ->assertCanSeeTableRecords([$lead])
-            ->assertTableActionHidden('enrollInPlan', $lead);
+            ->callTableAction('enrollInPlan', $lead, data: [
+                'action_plan_id' => $plan->id,
+            ])
+            ->assertHasNoTableActionErrors();
 
-        $this->assertSame(0, ActionPlanEnrollment::query()->where('lead_id', $lead->id)->where('action_plan_id', $plan->id)->count());
+        $this->assertSame(1, $lead->actionPlanEnrollments()->count());
     }
 
     public function test_an_office_manager_can_enroll_a_lead_in_their_office(): void
