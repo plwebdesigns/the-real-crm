@@ -19,24 +19,29 @@ class TaskPolicy
 
     public function create(User $user): bool
     {
-        return true;
+        return ! $user->isReadOnly();
     }
 
     public function update(User $user, Task $task): bool
     {
-        return $this->canAccessLead($user, $task);
+        return ! $user->isReadOnly() && $this->canAccessLead($user, $task);
     }
 
     public function delete(User $user, Task $task): bool
     {
-        return $this->canAccessLead($user, $task);
+        return ! $user->isReadOnly() && $this->canAccessLead($user, $task);
     }
 
     public function deleteAny(User $user): bool
     {
-        return true;
+        return ! $user->isReadOnly();
     }
 
+    /**
+     * Office members still see every task on a lead in their office.
+     * Limiting an agent to tasks on leads they are assigned to waits for
+     * the per-office visibility setting.
+     */
     private function canAccessLead(User $user, Task $task): bool
     {
         return $user->canAccessLocation($task->lead?->location_id);

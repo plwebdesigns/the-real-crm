@@ -20,7 +20,7 @@ class CreateActionPlan extends CreateRecord
         $data = ActionPlanForm::normalizePlan($data);
         $user = auth()->user();
 
-        if ($user instanceof User && ! $user->is_super_admin) {
+        if ($user instanceof User && ! $user->isSuperAdmin()) {
             $data['location_id'] = $user->location_id;
         }
 

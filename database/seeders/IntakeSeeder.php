@@ -4,6 +4,7 @@ namespace Database\Seeders;
 
 use App\Enums\LeadActivityType;
 use App\Enums\SaleType;
+use App\Enums\UserRole;
 use App\Models\IntakeEndpoint;
 use App\Models\Lead;
 use App\Models\LeadActivity;
@@ -113,7 +114,7 @@ class IntakeSeeder extends Seeder
     {
         return User::query()
             ->where('location_id', $location->id)
-            ->where('is_admin', false)
+            ->where('role', UserRole::Agent)
             ->orderBy('id')
             ->get();
     }

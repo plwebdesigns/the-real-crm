@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
 use Database\Factories\IntakeEndpointFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Hidden;
@@ -140,6 +141,7 @@ class IntakeEndpoint extends Model
         $agentIds = $this->normalizeIds($agentIds);
         $allowed = User::query()
             ->atLocation($this->location_id)
+            ->where('role', UserRole::Agent)
             ->whereIn('id', $agentIds)
             ->orderBy('id')
             ->pluck('id')
@@ -217,7 +219,7 @@ class IntakeEndpoint extends Model
     #[Scope]
     protected function visibleTo(Builder $query, User $user): Builder
     {
-        if ($user->is_super_admin) {
+        if ($user->seesAllOffices()) {
             return $query;
         }
 

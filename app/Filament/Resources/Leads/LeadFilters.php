@@ -35,7 +35,7 @@ final class LeadFilters
                 ->relationship('office', 'name')
                 ->searchable()
                 ->preload()
-                ->visible(fn (): bool => auth()->user()?->is_super_admin ?? false),
+                ->visible(fn (): bool => auth()->user()?->seesAllOffices() ?? false),
             SelectFilter::make('agents')
                 ->label('Agent')
                 ->relationship(
@@ -81,7 +81,7 @@ final class LeadFilters
                 ->options(fn (): array => Location::query()->orderBy('name')->pluck('name', 'id')->all())
                 ->searchable()
                 ->placeholder('All locations')
-                ->visible(fn (): bool => auth()->user()?->is_super_admin ?? false),
+                ->visible(fn (): bool => auth()->user()?->seesAllOffices() ?? false),
             Select::make('agents')
                 ->label('Agent')
                 ->options(function (): array {
@@ -131,7 +131,7 @@ final class LeadFilters
 
         $user = auth()->user();
 
-        if ($user instanceof User && $user->is_super_admin) {
+        if ($user instanceof User && $user->seesAllOffices()) {
             $locationId = self::nullableInt($filters['location_id'] ?? null);
 
             if ($locationId !== null) {

@@ -70,7 +70,37 @@ class CommissionStatementsTest extends TestCase
             ->assertCanSeeTableRecords([$ownLine])
             ->assertSee('100 Own St')
             ->assertDontSee('200 Partner St')
-            ->assertDontSee('300 Old St');
+            ->assertDontSee('300 Old St')
+            ->assertActionHidden(TestAction::make('email')->table())
+            ->assertActionVisible(TestAction::make('export')->table());
+    }
+
+    public function test_broker_can_download_any_office_statement_and_cannot_email_it(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $location = Location::factory()->create(['name' => 'Miami Office']);
+        $broker = User::factory()->broker()->create();
+        $agent = User::factory()->for($location)->create(['name' => 'Ada Agent']);
+        $sale = $this->closedSale($location, $this->closedStatus(), '400000.00', '2026-06-01', '100 Own St');
+        $this->assignAgent($sale, $agent, 100);
+
+        Livewire::actingAs($broker)
+            ->test(CommissionStatements::class)
+            ->assertSee('All locations')
+            ->assertSee('Miami Office')
+            ->assertSee('Select an agent');
+
+        Livewire::actingAs($broker)
+            ->test(CommissionStatementTable::class, [
+                'pageFilters' => [
+                    'period' => AnalyticsPeriod::YearToDate->value,
+                    'agent_id' => $agent->id,
+                ],
+            ])
+            ->assertSee('100 Own St')
+            ->assertActionVisible(TestAction::make('export')->table())
+            ->assertActionHidden(TestAction::make('email')->table());
     }
 
     public function test_admin_can_view_another_agents_statement_in_their_office(): void

@@ -26,7 +26,7 @@ class IntakeEndpointsTable
                 TextColumn::make('office.name')
                     ->label('Office')
                     ->sortable()
-                    ->visible(fn (): bool => (bool) auth()->user()?->is_super_admin),
+                    ->visible(fn (): bool => (bool) auth()->user()?->seesAllOffices()),
                 TextColumn::make('public_id')
                     ->label('Intake URL')
                     ->state(fn (IntakeEndpoint $record): string => $record->intakeUrl())
@@ -41,7 +41,7 @@ class IntakeEndpointsTable
                     ->relationship('office', 'name')
                     ->searchable()
                     ->preload()
-                    ->visible(fn (): bool => (bool) auth()->user()?->is_super_admin),
+                    ->visible(fn (): bool => (bool) auth()->user()?->seesAllOffices()),
             ])
             ->recordActions([
                 EditAction::make(),

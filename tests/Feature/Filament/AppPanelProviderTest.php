@@ -30,6 +30,7 @@ class AppPanelProviderTest extends TestCase
             ->assertSee('Demo accounts')
             ->assertSee('Password123')
             ->assertSee('superadmin@example.com')
+            ->assertSee('broker@example.com')
             ->assertSee('downtownadmin@example.com')
             ->assertSee('westsideadmin@example.com')
             ->assertSee('demo@example.com')

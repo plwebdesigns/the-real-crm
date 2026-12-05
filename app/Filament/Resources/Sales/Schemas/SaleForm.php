@@ -153,7 +153,7 @@ class SaleForm
                                     $leadId = $get('../../lead_id');
                                     $locationId = null;
 
-                                    if ($user instanceof User && ! $user->is_super_admin) {
+                                    if ($user instanceof User && ! $user->isSuperAdmin()) {
                                         $locationId = $user->location_id;
                                     } elseif (filled($leadId)) {
                                         $locationId = Lead::query()->whereKey($leadId)->value('location_id');

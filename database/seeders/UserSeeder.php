@@ -23,6 +23,12 @@ class UserSeeder extends Seeder
             'password' => Hash::make('Password123'),
         ]);
 
+        User::factory()->broker()->create([
+            'name' => 'Broker',
+            'email' => 'broker@example.com',
+            'password' => Hash::make('Password123'),
+        ]);
+
         User::factory()->admin()->for($downtown)->create([
             'name' => 'Downtown Admin',
             'email' => 'downtownadmin@example.com',

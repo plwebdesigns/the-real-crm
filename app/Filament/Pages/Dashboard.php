@@ -14,7 +14,7 @@ class Dashboard extends BaseDashboard
      */
     public static function landingUrlFor(User $user): string
     {
-        if ($user->is_super_admin) {
+        if ($user->seesAllOffices()) {
             return Analytics::getUrl();
         }
 
@@ -25,14 +25,14 @@ class Dashboard extends BaseDashboard
     {
         $user = auth()->user();
 
-        return ! ($user instanceof User && $user->is_super_admin);
+        return ! ($user instanceof User && $user->seesAllOffices());
     }
 
     public function mount(): void
     {
         $user = auth()->user();
 
-        if ($user instanceof User && $user->is_super_admin) {
+        if ($user instanceof User && $user->seesAllOffices()) {
             $this->redirect(static::landingUrlFor($user));
         }
     }

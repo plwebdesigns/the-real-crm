@@ -437,6 +437,31 @@ class IntakeControllerTest extends TestCase
         Notification::assertNotSentTo($agent, NewLeadAssigned::class);
     }
 
+    public function test_an_unassigned_lead_notifies_office_managers_and_skips_other_roles(): void
+    {
+        Notification::fake();
+
+        [$endpoint, $secret, $agent] = $this->readyEndpoint();
+        $manager = User::factory()->officeManager()->for($agent->location)->create();
+        $deactivatedManager = User::factory()->officeManager()->for($agent->location)->deactivated()->create();
+        $broker = User::factory()->broker()->create();
+        $superAdmin = User::factory()->superAdmin()->create();
+        $endpoint->routingPool->agents()->sync([$agent->id, $manager->id]);
+        $agent->deactivate();
+
+        $this->postIntake($endpoint, $secret, $this->payload())->assertAccepted();
+
+        $lead = Lead::query()->firstOrFail();
+
+        $this->assertNull($lead->assigned_at);
+        $this->assertSame(0, $lead->agents()->count());
+        Notification::assertSentTo($manager, NewLeadAssigned::class);
+        Notification::assertNotSentTo($deactivatedManager, NewLeadAssigned::class);
+        Notification::assertNotSentTo($broker, NewLeadAssigned::class);
+        Notification::assertNotSentTo($superAdmin, NewLeadAssigned::class);
+        Notification::assertNotSentTo($agent, NewLeadAssigned::class);
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>

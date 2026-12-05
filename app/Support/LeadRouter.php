@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\UserRole;
 use App\Models\IntakeEndpoint;
 use App\Models\RoutingPool;
 use App\Models\User;
@@ -80,8 +81,9 @@ class LeadRouter
     }
 
     /**
-     * Paused agents stay in the pool and are skipped. Agents from another
-     * office are skipped too, even if a membership row points at them.
+     * Paused agents, deactivated users, and anyone who is not an agent stay
+     * in the pool and are skipped. Membership rows for another office are
+     * skipped too.
      *
      * @return Collection<int, User>
      */
@@ -89,7 +91,9 @@ class LeadRouter
     {
         return $pool->agents()
             ->where('location_id', $endpoint->location_id)
+            ->where('role', UserRole::Agent)
             ->where('routing_paused', false)
+            ->whereNull('deactivated_at')
             ->orderBy('id')
             ->get();
     }

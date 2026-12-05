@@ -268,13 +268,13 @@ class Sale extends Model
     #[Scope]
     protected function visibleTo(Builder $query, User $user): Builder
     {
-        if ($user->is_super_admin) {
+        if ($user->seesAllOffices()) {
             return $query;
         }
 
         $query->where($query->qualifyColumn('location_id'), $user->location_id);
 
-        if ($user->is_admin) {
+        if ($user->canAdminister()) {
             return $query;
         }
 

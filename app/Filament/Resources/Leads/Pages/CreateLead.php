@@ -68,7 +68,7 @@ class CreateLead extends CreateRecord
     {
         $user = auth()->user();
 
-        if ($user instanceof User && ! $user->is_super_admin) {
+        if ($user instanceof User && ! $user->isSuperAdmin()) {
             $data['location_id'] = $user->location_id;
         }
 

@@ -191,7 +191,7 @@ class Task extends Model
     #[Scope]
     protected function visibleTo(Builder $query, User $user): Builder
     {
-        if ($user->is_super_admin) {
+        if ($user->seesAllOffices()) {
             return $query;
         }
 
@@ -260,7 +260,7 @@ class Task extends Model
             $wasQueued = (bool) $this->getOriginal('needs_admin_assignment');
 
             if ($wasQueued && is_numeric($this->user_id)) {
-                if ($user->is_admin || $user->is_super_admin || (int) $this->user_id === $user->id) {
+                if ($user->canAdminister() || (int) $this->user_id === $user->id) {
                     $this->needs_admin_assignment = false;
 
                     return;
@@ -280,7 +280,7 @@ class Task extends Model
      */
     public static function assigneeIdFor(User $creator, mixed $requestedId): int
     {
-        if (($creator->is_admin || $creator->is_super_admin) && is_numeric($requestedId)) {
+        if ($creator->canAdminister() && is_numeric($requestedId)) {
             return (int) $requestedId;
         }
 

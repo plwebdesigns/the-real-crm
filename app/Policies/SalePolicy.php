@@ -18,7 +18,9 @@ class SalePolicy
 
     public function update(User $user, Lead|Sale $model): bool
     {
-        return $model instanceof Sale && $this->canAccess($user, $model);
+        return ! $user->isReadOnly()
+            && $model instanceof Sale
+            && $this->canAccess($user, $model);
     }
 
     private function canAccess(User $user, Sale $sale): bool
@@ -27,7 +29,7 @@ class SalePolicy
             return false;
         }
 
-        if ($user->is_admin) {
+        if ($user->canAdminister() || $user->isBroker()) {
             return true;
         }
 

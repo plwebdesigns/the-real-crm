@@ -30,7 +30,7 @@ class ClosedVolumeChart extends ChartWidget
     {
         $user = auth()->user();
 
-        return $user instanceof User && $user->is_admin;
+        return $user instanceof User && $user->canViewAnalytics();
     }
 
     public function getDescription(): string|Htmlable|null

@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\AnalyticsPeriod;
+use App\Enums\UserRole;
 use App\Filament\Widgets\MyTasksTable;
 use App\Filament\Widgets\PendingPipelineForecastChart;
 use App\Models\ActionPlan;
@@ -207,11 +208,22 @@ class DatabaseSeederTest extends TestCase
         $downtownAdmin = User::query()->where('email', 'downtownadmin@example.com')->firstOrFail();
         $westsideAdmin = User::query()->where('email', 'westsideadmin@example.com')->firstOrFail();
         $superAdmin = User::query()->where('email', 'superadmin@example.com')->firstOrFail();
+        $broker = User::query()->where('email', 'broker@example.com')->firstOrFail();
+
+        $this->assertSame(UserRole::Agent, $demo->role);
+        $this->assertSame(UserRole::OfficeManager, $downtownAdmin->role);
+        $this->assertSame(UserRole::OfficeManager, $westsideAdmin->role);
+        $this->assertSame(UserRole::SuperAdmin, $superAdmin->role);
+        $this->assertNull($superAdmin->location_id);
+        $this->assertSame(UserRole::Broker, $broker->role);
+        $this->assertNull($broker->location_id);
+        $this->assertTrue(password_verify('Password123', $broker->password));
 
         $this->assertSame(36, Task::query()->visibleTo($demo)->whereNull('action_plan_enrollment_id')->count());
         $this->assertSame(36, Task::query()->visibleTo($downtownAdmin)->whereNull('action_plan_enrollment_id')->count());
         $this->assertSame(30, Task::query()->visibleTo($westsideAdmin)->count());
         $this->assertSame(66, Task::query()->visibleTo($superAdmin)->whereNull('action_plan_enrollment_id')->count());
+        $this->assertSame(66, Task::query()->visibleTo($broker)->whereNull('action_plan_enrollment_id')->count());
         $this->assertSame(0, $superAdmin->tasks()->count());
 
         $planTasks = $demo->tasks()->whereNotNull('action_plan_enrollment_id');
@@ -256,6 +268,7 @@ class DatabaseSeederTest extends TestCase
         $this->assertContains('downtownadmin@example.com', $emails);
         $this->assertContains('westsideadmin@example.com', $emails);
         $this->assertNotContains('superadmin@example.com', $emails);
+        $this->assertNotContains('broker@example.com', $emails);
 
         foreach ($officeUsers as $officeUser) {
             $this->assertGreaterThanOrEqual(

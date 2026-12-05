@@ -61,7 +61,7 @@ class SalesTable
                     ->label('Location')
                     ->sortable()
                     ->toggleable()
-                    ->visible(fn (): bool => auth()->user()?->is_super_admin ?? false),
+                    ->visible(fn (): bool => auth()->user()?->seesAllOffices() ?? false),
                 TextColumn::make('closed_at')
                     ->date()
                     ->sortable()
@@ -88,7 +88,7 @@ class SalesTable
                     ->relationship('location', 'name')
                     ->searchable()
                     ->preload()
-                    ->visible(fn (): bool => auth()->user()?->is_super_admin ?? false),
+                    ->visible(fn (): bool => auth()->user()?->seesAllOffices() ?? false),
                 SelectFilter::make('agents')
                     ->label('Agent')
                     ->relationship(

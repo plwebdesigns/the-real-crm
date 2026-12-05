@@ -57,7 +57,7 @@ class LeadForm
                     ->required()
                     ->live()
                     ->afterStateUpdated(fn (Set $set): mixed => $set('agents', []))
-                    ->visible(fn (): bool => auth()->user()?->is_super_admin ?? false),
+                    ->visible(fn (): bool => auth()->user()?->isSuperAdmin() ?? false),
                 Select::make('agents')
                     ->relationship(
                         'agents',
@@ -110,7 +110,7 @@ class LeadForm
             return $query->whereRaw('0 = 1');
         }
 
-        if (! $user->is_super_admin) {
+        if (! $user->isSuperAdmin()) {
             return $query->atLocation($user->location_id);
         }
 
@@ -157,7 +157,7 @@ class LeadForm
     {
         $user = auth()->user();
 
-        if (! $user instanceof User || $user->is_super_admin) {
+        if (! $user instanceof User || $user->isSuperAdmin()) {
             return [];
         }
 

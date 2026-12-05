@@ -22,7 +22,7 @@ class CommissionStatementBuilder
             return true;
         }
 
-        if (! $viewer->is_admin) {
+        if (! $viewer->canAdminister() && ! $viewer->isBroker()) {
             return false;
         }
 
@@ -35,18 +35,18 @@ class CommissionStatementBuilder
     /**
      * Agent whose statement this viewer may see for the given filter value.
      *
-     * Agents stay locked to themselves. An office admin with no selection falls
-     * back to themselves. A super admin with no selection returns null so the
-     * page can show an empty state instead of that admin's own statement.
+     * Agents stay locked to themselves. An office manager with no selection
+     * falls back to themselves. A broker or super admin with no selection
+     * returns null so the page can show an empty state.
      */
     public function agentForStatement(User $viewer, mixed $agentId): ?User
     {
-        if (! $viewer->is_admin) {
+        if ($viewer->isAgent()) {
             return $viewer;
         }
 
         if (! is_numeric($agentId)) {
-            if ($viewer->is_super_admin) {
+            if ($viewer->seesAllOffices()) {
                 return null;
             }
 

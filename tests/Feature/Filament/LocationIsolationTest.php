@@ -37,6 +37,36 @@ class LocationIsolationTest extends TestCase
             ->assertNotFound();
     }
 
+    public function test_agent_can_open_a_teammates_lead_in_the_same_office(): void
+    {
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $lead = Lead::factory()->recycle($location)->create();
+        $lead->agents()->attach($teammate);
+
+        $this->actingAs($agent)
+            ->get(LeadResource::getUrl('edit', ['record' => $lead], isAbsolute: false))
+            ->assertOk();
+    }
+
+    public function test_broker_can_see_a_lead_in_any_office_and_cannot_open_the_editor(): void
+    {
+        $broker = User::factory()->broker()->create();
+        $lead = Lead::factory()->create(['first_name' => 'Visible']);
+
+        Livewire::actingAs($broker)
+            ->test(ListLeads::class)
+            ->assertCanSeeTableRecords([$lead])
+            ->assertTableActionHidden('edit', $lead);
+
+        $this->actingAs($broker)
+            ->get(LeadResource::getUrl('edit', ['record' => $lead], isAbsolute: false))
+            ->assertForbidden();
+
+        $this->assertSame('Visible', $lead->fresh()->first_name);
+    }
+
     public function test_agent_cannot_open_another_locations_lead(): void
     {
         $miami = Location::factory()->create();

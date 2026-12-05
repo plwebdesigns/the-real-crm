@@ -38,7 +38,7 @@ class Leaderboard extends Dashboard
 
         return $schema
             ->components([
-                ...($user instanceof User && $user->is_super_admin ? [$this->getFiltersFormContentComponent()] : []),
+                ...($user instanceof User && $user->seesAllOffices() ? [$this->getFiltersFormContentComponent()] : []),
                 $this->getWidgetsContentComponent(),
             ]);
     }

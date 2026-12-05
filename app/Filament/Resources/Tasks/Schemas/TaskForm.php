@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Tasks\Schemas;
 
 use App\Enums\TaskType;
+use App\Enums\UserRole;
 use App\Models\Lead;
 use App\Models\Sale;
 use App\Models\User;
@@ -103,7 +104,7 @@ class TaskForm
                                 return $query->whereRaw('0 = 1');
                             }
 
-                            $query->visibleTo($actor)->orderBy('name');
+                            $query->visibleTo($actor)->whereNull('deactivated_at')->orderBy('name');
 
                             $leadId = self::leadId($owner, $get);
 
@@ -114,7 +115,7 @@ class TaskForm
                             $locationId = Lead::query()->whereKey($leadId)->value('location_id');
 
                             return $query->where(function (Builder $query) use ($locationId): void {
-                                $query->where('is_super_admin', true);
+                                $query->where('role', UserRole::SuperAdmin);
 
                                 if ($locationId !== null) {
                                     $query->orWhere('location_id', $locationId);
@@ -184,6 +185,6 @@ class TaskForm
     {
         $user = auth()->user();
 
-        return $user instanceof User && ($user->is_admin || $user->is_super_admin);
+        return $user instanceof User && $user->canAdminister();
     }
 }
