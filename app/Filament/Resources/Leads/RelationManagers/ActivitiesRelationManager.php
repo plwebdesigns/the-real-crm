@@ -63,6 +63,13 @@ class ActivitiesRelationManager extends RelationManager
                     ->sortable(),
                 TextColumn::make('type')
                     ->badge(),
+                TextColumn::make('direction')
+                    ->badge()
+                    ->placeholder('—'),
+                TextColumn::make('meta.subject')
+                    ->label('Subject')
+                    ->placeholder('—')
+                    ->toggleable(),
                 TextColumn::make('user.name')
                     ->label('User'),
                 TruncatedTextColumn::make(

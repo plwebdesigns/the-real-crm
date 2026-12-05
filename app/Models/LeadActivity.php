@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\LeadActivityDirection;
 use App\Enums\LeadActivityType;
 use Carbon\CarbonInterface;
 use Database\Factories\LeadActivityFactory;
@@ -18,6 +19,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
     'type',
     'body',
     'happened_at',
+    'direction',
+    'meta',
 ])]
 class LeadActivity extends Model
 {
@@ -31,7 +34,9 @@ class LeadActivity extends Model
     {
         return [
             'type' => LeadActivityType::class,
+            'direction' => LeadActivityDirection::class,
             'happened_at' => 'datetime',
+            'meta' => 'array',
         ];
     }
 

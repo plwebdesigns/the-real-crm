@@ -10,6 +10,8 @@ use App\Filament\Widgets\MyTasksTable;
 use App\Filament\Widgets\SalesStatsOverview;
 use App\Http\Controllers\Auth\AcceptEmailVerificationController;
 use App\Http\Controllers\LeadDocumentController;
+use App\Http\Controllers\LeadEmailUnsubscribeController;
+use App\Http\Controllers\MailgunInboundWebhookController;
 use App\Http\Controllers\SaleDocumentController;
 use App\Http\Middleware\EnsurePasswordIsSet;
 use App\Models\User;
@@ -47,6 +49,14 @@ class AppPanelProvider extends PanelProvider
                 Route::get('/email-verification/accept/{user}/{hash}', AcceptEmailVerificationController::class)
                     ->middleware(['signed', 'throttle:6,1'])
                     ->name('auth.email-verification.accept');
+
+                Route::post('/webhooks/mailgun/inbound', MailgunInboundWebhookController::class)
+                    ->middleware('throttle:mailgun-inbound')
+                    ->name('webhooks.mailgun.inbound');
+
+                Route::get('/email/unsubscribe/{lead}', LeadEmailUnsubscribeController::class)
+                    ->middleware(['signed', 'throttle:6,1'])
+                    ->name('leads.email.unsubscribe');
             })
             ->authenticatedRoutes(function (): void {
                 Route::get('/sales/{sale}/documents/{document}', SaleDocumentController::class)

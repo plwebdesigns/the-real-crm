@@ -94,6 +94,22 @@ class OfficeSettingsTest extends TestCase
         $this->assertTrue($office->fresh()->agents_see_own_leads_only);
     }
 
+    public function test_office_manager_can_save_the_mailing_address(): void
+    {
+        $office = Location::factory()->create(['address' => null]);
+        $manager = User::factory()->officeManager()->for($office)->create();
+
+        Livewire::actingAs($manager)
+            ->test(OfficeSettings::class)
+            ->fillForm([
+                'address' => "100 Main St\nMiami, FL 33101",
+            ])
+            ->call('save')
+            ->assertHasNoFormErrors();
+
+        $this->assertSame("100 Main St\nMiami, FL 33101", $office->fresh()->address);
+    }
+
     public function test_global_search_hides_a_teammates_lead_when_the_office_limits_leads(): void
     {
         $location = Location::factory()->agentsSeeOwnLeadsOnly()->create();

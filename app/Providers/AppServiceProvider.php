@@ -61,5 +61,9 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(60)->by($key.'|'.$request->ip());
         });
+
+        RateLimiter::for('mailgun-inbound', function (Request $request): Limit {
+            return Limit::perMinute(120)->by('mailgun-inbound|'.$request->ip());
+        });
     }
 }

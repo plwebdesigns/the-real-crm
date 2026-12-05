@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'agents_see_own_leads_only'])]
+#[Fillable(['name', 'agents_see_own_leads_only', 'address'])]
 class Location extends Model
 {
     /** @use HasFactory<LocationFactory> */
