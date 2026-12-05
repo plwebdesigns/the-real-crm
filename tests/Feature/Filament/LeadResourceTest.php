@@ -17,6 +17,7 @@ use App\Models\Sale;
 use App\Models\SaleStatus;
 use App\Models\User;
 use App\Support\FreeText;
+use Database\Factories\UserFactory;
 use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
@@ -335,10 +336,25 @@ class LeadResourceTest extends TestCase
             ->assertSee('With closed sale');
     }
 
-    public function test_create_related_lead_prefills_contact_fields_and_opposite_type(): void
+    /**
+     * @return array<string, array{0: bool}>
+     */
+    public static function officeMemberRoles(): array
+    {
+        return [
+            'agent' => [false],
+            'office admin' => [true],
+        ];
+    }
+
+    #[DataProvider('officeMemberRoles')]
+    public function test_office_member_prefills_a_visible_related_lead(bool $isAdmin): void
     {
         $location = Location::factory()->create();
-        $agent = User::factory()->for($location)->create();
+        $member = User::factory()
+            ->for($location)
+            ->when($isAdmin, fn (UserFactory $factory): UserFactory => $factory->admin())
+            ->create();
         $listingAgent = User::factory()->for($location)->create();
         $source = LeadSource::factory()->create();
         $lead = Lead::factory()->recycle($location)->create([
@@ -351,7 +367,7 @@ class LeadResourceTest extends TestCase
         ]);
         $lead->agents()->attach([$listingAgent->id]);
 
-        Livewire::actingAs($agent)
+        Livewire::actingAs($member)
             ->test(CreateLead::class, ['related' => $lead->id])
             ->assertFormSet([
                 'first_name' => 'Jane',
@@ -362,6 +378,138 @@ class LeadResourceTest extends TestCase
                 'type' => SaleType::Buyer,
                 'agents' => [$listingAgent->id],
             ]);
+    }
+
+    #[DataProvider('officeMemberRoles')]
+    public function test_office_member_cannot_prefill_a_lead_from_another_office(bool $isAdmin): void
+    {
+        $office = Location::factory()->create();
+        $otherOffice = Location::factory()->create();
+        $member = User::factory()
+            ->for($office)
+            ->when($isAdmin, fn (UserFactory $factory): UserFactory => $factory->admin())
+            ->create();
+        $otherAgent = User::factory()->for($otherOffice)->create([
+            'name' => 'Hidden Office Agent',
+        ]);
+        $source = LeadSource::factory()->create();
+        $lead = Lead::factory()->recycle($otherOffice)->create([
+            'first_name' => 'Nalani',
+            'last_name' => 'Voss',
+            'email' => 'nalani.voss@example.com',
+            'phone' => '555-0199',
+            'type' => SaleType::Seller,
+            'lead_source_id' => $source->id,
+        ]);
+        $lead->agents()->attach([$otherAgent->id]);
+
+        Livewire::actingAs($member)
+            ->test(CreateLead::class, ['related' => $lead->id])
+            ->assertSet('related', $lead->id)
+            ->assertFormSet([
+                'first_name' => null,
+                'last_name' => null,
+                'email' => null,
+                'phone' => null,
+                'lead_source_id' => null,
+                'location_id' => null,
+                'type' => null,
+                'agents' => [$member->id],
+            ])
+            ->assertDontSee('nalani.voss@example.com')
+            ->assertDontSee('555-0199')
+            ->assertDontSee('Nalani')
+            ->assertDontSee('Voss')
+            ->assertDontSee('Hidden Office Agent');
+    }
+
+    public function test_unknown_related_lead_opens_a_blank_form(): void
+    {
+        $agent = User::factory()->create();
+
+        Livewire::actingAs($agent)
+            ->test(CreateLead::class, ['related' => 999999])
+            ->assertFormSet([
+                'first_name' => null,
+                'last_name' => null,
+                'email' => null,
+                'phone' => null,
+                'lead_source_id' => null,
+                'type' => null,
+                'agents' => [$agent->id],
+            ]);
+    }
+
+    #[DataProvider('officeMemberRoles')]
+    public function test_related_lead_prefill_omits_agents_from_another_office(bool $isAdmin): void
+    {
+        $office = Location::factory()->create();
+        $otherOffice = Location::factory()->create();
+        $member = User::factory()
+            ->for($office)
+            ->when($isAdmin, fn (UserFactory $factory): UserFactory => $factory->admin())
+            ->create();
+        $localAgent = User::factory()->for($office)->create([
+            'name' => 'Local Listing Agent',
+        ]);
+        $otherAgent = User::factory()->for($otherOffice)->create([
+            'name' => 'Hidden Office Agent',
+        ]);
+        $lead = Lead::factory()->recycle($office)->create([
+            'first_name' => 'Jane',
+            'last_name' => 'Doe',
+            'email' => 'jane@example.com',
+            'phone' => '555-0100',
+            'type' => SaleType::Buyer,
+        ]);
+        $lead->agents()->attach([$localAgent->id, $otherAgent->id]);
+
+        Livewire::actingAs($member)
+            ->test(CreateLead::class, ['related' => $lead->id])
+            ->assertFormSet([
+                'first_name' => 'Jane',
+                'email' => 'jane@example.com',
+                'type' => SaleType::Seller,
+                'agents' => [$localAgent->id],
+            ])
+            ->assertDontSee('Hidden Office Agent');
+    }
+
+    public function test_super_admin_prefills_a_related_lead_from_another_office(): void
+    {
+        $downtown = Location::factory()->create();
+        $westside = Location::factory()->create();
+        $admin = User::factory()->superAdmin()->create();
+        $westsideAgent = User::factory()->for($westside)->create([
+            'name' => 'Wes Agent',
+        ]);
+        $downtownAgent = User::factory()->for($downtown)->create([
+            'name' => 'Dana Agent',
+        ]);
+        $source = LeadSource::factory()->create();
+        $lead = Lead::factory()->recycle($westside)->create([
+            'first_name' => 'Jane',
+            'last_name' => 'Doe',
+            'email' => 'jane@example.com',
+            'phone' => '555-0100',
+            'type' => SaleType::Seller,
+            'lead_source_id' => $source->id,
+        ]);
+        $lead->agents()->attach([$westsideAgent->id, $downtownAgent->id]);
+
+        Livewire::actingAs($admin)
+            ->test(CreateLead::class, ['related' => $lead->id])
+            ->assertFormSet([
+                'first_name' => 'Jane',
+                'last_name' => 'Doe',
+                'email' => 'jane@example.com',
+                'phone' => '555-0100',
+                'lead_source_id' => $source->id,
+                'location_id' => $westside->id,
+                'type' => SaleType::Buyer,
+                'agents' => [$westsideAgent->id],
+            ])
+            ->assertDontSee('Dana Agent');
     }
 
     public function test_super_admin_creates_a_lead_without_a_prefilled_agent(): void

@@ -122,6 +122,35 @@ class LeadForm
     }
 
     /**
+     * Candidate agent ids the signed-in user may assign for a lead at this office.
+     * Office users stay in their own office. A super admin follows the lead's office.
+     *
+     * @param  iterable<int, mixed>  $candidateIds
+     * @return list<int>
+     */
+    public static function assignableAgentIds(mixed $locationId, iterable $candidateIds): array
+    {
+        $ids = collect($candidateIds)
+            ->map(fn (mixed $id): int => (int) $id)
+            ->filter(fn (int $id): bool => $id > 0)
+            ->values();
+
+        if ($ids->isEmpty()) {
+            return [];
+        }
+
+        $allowedIds = self::agentOptions(User::query(), $locationId)
+            ->whereKey($ids->all())
+            ->pluck('id')
+            ->map(fn (mixed $id): int => (int) $id);
+
+        return $ids
+            ->filter(fn (int $id): bool => $allowedIds->containsStrict($id))
+            ->values()
+            ->all();
+    }
+
+    /**
      * @return list<int>
      */
     private static function defaultAgentIds(): array
