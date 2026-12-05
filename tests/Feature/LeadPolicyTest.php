@@ -136,4 +136,38 @@ class LeadPolicyTest extends TestCase
         $this->assertTrue($superAdmin->can('view', $unassigned));
         $this->assertTrue($superAdmin->can('update', $unassigned));
     }
+
+    public function test_send_email_follows_who_can_see_the_lead(): void
+    {
+        $shared = Location::factory()->create();
+        $limited = Location::factory()->agentsSeeOwnLeadsOnly()->create();
+        $agent = User::factory()->for($shared)->create();
+        $limitedAgent = User::factory()->for($limited)->create();
+        $teammate = User::factory()->for($limited)->create();
+        $manager = User::factory()->officeManager()->for($shared)->create();
+        $otherManager = User::factory()->officeManager()->create();
+        $broker = User::factory()->broker()->create();
+        $superAdmin = User::factory()->superAdmin()->create();
+
+        $sharedLead = Lead::factory()->recycle($shared)->create();
+        $mine = Lead::factory()->recycle($limited)->create();
+        $mine->agents()->attach($limitedAgent);
+        $theirs = Lead::factory()->recycle($limited)->create();
+        $theirs->agents()->attach($teammate);
+        $trashed = Lead::factory()->recycle($shared)->create();
+        $trashed->delete();
+
+        $this->assertTrue($agent->can('sendEmail', $sharedLead));
+        $this->assertTrue($manager->can('sendEmail', $sharedLead));
+        $this->assertTrue($broker->can('sendEmail', $sharedLead));
+        $this->assertTrue($superAdmin->can('sendEmail', $sharedLead));
+        $this->assertTrue($limitedAgent->can('sendEmail', $mine));
+
+        $this->assertFalse($agent->can('sendEmail', $mine));
+        $this->assertFalse($otherManager->can('sendEmail', $sharedLead));
+        $this->assertFalse($limitedAgent->can('sendEmail', $theirs));
+        $this->assertFalse($manager->can('sendEmail', $trashed));
+        $this->assertFalse($broker->can('sendEmail', $trashed));
+        $this->assertFalse($superAdmin->can('sendEmail', $trashed));
+    }
 }

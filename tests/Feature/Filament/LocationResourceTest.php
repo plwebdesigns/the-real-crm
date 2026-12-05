@@ -62,6 +62,22 @@ class LocationResourceTest extends TestCase
         ]);
     }
 
+    public function test_super_admin_can_save_a_mailing_address(): void
+    {
+        $office = Location::factory()->create(['name' => 'Downtown', 'address' => null]);
+        $admin = User::factory()->superAdmin()->create();
+
+        Livewire::actingAs($admin)
+            ->test(ManageLocations::class)
+            ->callTableAction('edit', $office, data: [
+                'name' => 'Downtown',
+                'address' => '100 Main St, Miami, FL',
+            ])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame('100 Main St, Miami, FL', $office->fresh()->address);
+    }
+
     public function test_super_admin_cannot_delete_a_location_assigned_to_a_user(): void
     {
         $admin = User::factory()->superAdmin()->create();

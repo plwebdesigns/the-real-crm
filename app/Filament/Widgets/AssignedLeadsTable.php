@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Filament\Resources\Leads\LeadEmailAction;
 use App\Filament\Resources\Leads\LeadResource;
 use App\Filament\Resources\Leads\Tables\LeadsTable;
 use App\Models\Lead;
@@ -69,6 +70,7 @@ class AssignedLeadsTable extends TableWidget
                 EditAction::make()
                     ->url(fn (Lead $record): string => LeadResource::getUrl('edit', ['record' => $record])),
                 LeadsTable::logActivityAction(),
+                LeadEmailAction::make(),
             ]);
     }
 

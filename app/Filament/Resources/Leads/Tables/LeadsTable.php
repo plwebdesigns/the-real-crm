@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Leads\Tables;
 
 use App\Enums\ActionPlanEndReason;
+use App\Filament\Resources\Leads\LeadEmailAction;
 use App\Filament\Resources\Leads\LeadFilters;
 use App\Filament\Resources\Leads\LeadResource;
 use App\Filament\Resources\Leads\Schemas\LeadActivityForm;
@@ -104,6 +105,7 @@ class LeadsTable
                 ForceDeleteAction::make(),
                 DeleteAction::make(),
                 self::logActivityAction(),
+                LeadEmailAction::make(),
                 self::enrollInPlanAction(),
                 self::removeFromPlanAction(),
                 Action::make('createRelatedLead')

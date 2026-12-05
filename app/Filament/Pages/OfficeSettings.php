@@ -7,6 +7,7 @@ use App\Models\User;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\Select;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\Toggle;
 use Filament\Notifications\Notification;
 use Filament\Pages\Page;
@@ -57,6 +58,7 @@ class OfficeSettings extends Page
         $this->form->fill([
             'location_id' => $location?->id,
             'agents_see_own_leads_only' => (bool) $location?->agents_see_own_leads_only,
+            'address' => $location?->address,
         ]);
     }
 
@@ -75,10 +77,16 @@ class OfficeSettings extends Page
                         $location = is_numeric($state) ? Location::query()->find((int) $state) : null;
 
                         $set('agents_see_own_leads_only', (bool) $location?->agents_see_own_leads_only);
+                        $set('address', $location?->address);
                     }),
                 Toggle::make('agents_see_own_leads_only')
                     ->label('Agents see only their own leads')
                     ->helperText('When this is on, agents in this office see, edit, and log activity only on leads assigned to them. Unassigned leads stay with office managers, brokers, and super admins. Sales stay assigned-only either way.'),
+                Textarea::make('address')
+                    ->label('Mailing address')
+                    ->rows(3)
+                    ->maxLength(1000)
+                    ->helperText('Printed in the footer of emails sent to leads from this office.'),
             ]);
     }
 
@@ -124,8 +132,11 @@ class OfficeSettings extends Page
             403,
         );
 
+        $address = $data['address'] ?? null;
+
         $location->update([
             'agents_see_own_leads_only' => (bool) ($data['agents_see_own_leads_only'] ?? false),
+            'address' => is_string($address) && trim($address) !== '' ? $address : null,
         ]);
 
         Notification::make()
