@@ -512,6 +512,87 @@ class SaleResourceTest extends TestCase
         ]);
     }
 
+    public function test_agent_cannot_delete_an_assigned_sale_from_the_edit_page(): void
+    {
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create();
+        $sale = $this->assignAgent(
+            Sale::factory()->withoutAgents()->recycle($location)->create(),
+            $agent,
+        );
+
+        Livewire::actingAs($agent)
+            ->test(EditSale::class, ['record' => $sale->getRouteKey()])
+            ->assertActionHidden('delete')
+            ->mountAction('delete')
+            ->call('callMountedAction');
+
+        $this->assertModelExists($sale);
+    }
+
+    public function test_agent_cannot_bulk_delete_assigned_sales(): void
+    {
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create();
+        $first = $this->assignAgent(
+            Sale::factory()->withoutAgents()->recycle($location)->create(),
+            $agent,
+        );
+        $second = $this->assignAgent(
+            Sale::factory()->withoutAgents()->recycle($location)->create(),
+            $agent,
+        );
+
+        Livewire::actingAs($agent)
+            ->test(ListSales::class)
+            ->assertTableBulkActionHidden('delete')
+            ->mountTableBulkAction('delete', [$first, $second])
+            ->call('callMountedAction');
+
+        $this->assertModelExists($first);
+        $this->assertModelExists($second);
+    }
+
+    /**
+     * @return array<string, array{0: string}>
+     */
+    public static function deletingAdministrators(): array
+    {
+        return [
+            'office admin' => ['admin'],
+            'super admin' => ['superAdmin'],
+        ];
+    }
+
+    #[DataProvider('deletingAdministrators')]
+    public function test_administrator_can_delete_a_sale(string $state): void
+    {
+        $admin = $this->administrator($state);
+        $sale = Sale::factory()->recycle($this->locationFor($admin))->create();
+
+        Livewire::actingAs($admin)
+            ->test(EditSale::class, ['record' => $sale->getRouteKey()])
+            ->callAction('delete');
+
+        $this->assertModelMissing($sale);
+    }
+
+    #[DataProvider('deletingAdministrators')]
+    public function test_administrator_can_bulk_delete_sales(string $state): void
+    {
+        $admin = $this->administrator($state);
+        $location = $this->locationFor($admin);
+        $first = Sale::factory()->recycle($location)->create();
+        $second = Sale::factory()->recycle($location)->create();
+
+        Livewire::actingAs($admin)
+            ->test(ListSales::class)
+            ->callTableBulkAction('delete', [$first, $second]);
+
+        $this->assertModelMissing($first);
+        $this->assertModelMissing($second);
+    }
+
     /**
      * @return array{0: User, 1: Lead, 2: User}
      */
@@ -549,6 +630,21 @@ class SaleResourceTest extends TestCase
             ],
             ...$overrides,
         ];
+    }
+
+    private function administrator(string $state): User
+    {
+        $factory = User::factory();
+
+        return match ($state) {
+            'admin' => $factory->admin()->create(),
+            'superAdmin' => $factory->superAdmin()->create(),
+        };
+    }
+
+    private function locationFor(User $user): Location
+    {
+        return $user->location ?? Location::factory()->create();
     }
 
     private function assignAgent(Sale $sale, User $agent): Sale
