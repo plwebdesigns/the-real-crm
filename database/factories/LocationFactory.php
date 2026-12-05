@@ -20,6 +20,17 @@ class LocationFactory extends Factory
 
         return [
             'name' => Str::title($name),
+            'agents_see_own_leads_only' => false,
         ];
+    }
+
+    /**
+     * Agents in this office see only leads assigned to them.
+     */
+    public function agentsSeeOwnLeadsOnly(): static
+    {
+        return $this->state(fn (): array => [
+            'agents_see_own_leads_only' => true,
+        ]);
     }
 }

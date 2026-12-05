@@ -56,6 +56,38 @@ class LeadDocumentControllerTest extends TestCase
         $response->assertHeader('x-content-type-options', 'nosniff');
     }
 
+    public function test_agent_cannot_open_a_teammates_document_when_the_office_limits_leads(): void
+    {
+        Storage::fake('local');
+
+        $location = Location::factory()->agentsSeeOwnLeadsOnly()->create();
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $lead = Lead::factory()->recycle($location)->create();
+        $lead->agents()->attach($teammate);
+        $document = $this->storeDocument($lead, $teammate, 'application/pdf', 'pre-approval.pdf', '%PDF-1.4');
+
+        $this->actingAs($agent)
+            ->get($document->viewUrl())
+            ->assertNotFound();
+    }
+
+    public function test_agent_can_open_a_teammates_document_when_the_office_shares_leads(): void
+    {
+        Storage::fake('local');
+
+        $location = Location::factory()->create(['agents_see_own_leads_only' => false]);
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $lead = Lead::factory()->recycle($location)->create();
+        $lead->agents()->attach($teammate);
+        $document = $this->storeDocument($lead, $teammate, 'application/pdf', 'pre-approval.pdf', '%PDF-1.4');
+
+        $this->actingAs($agent)
+            ->get($document->viewUrl())
+            ->assertOk();
+    }
+
     public function test_agent_at_another_office_cannot_open_a_lead_document(): void
     {
         Storage::fake('local');

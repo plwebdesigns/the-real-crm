@@ -197,7 +197,7 @@ class Task extends Model
 
         return $query->whereHas(
             'lead',
-            fn (Builder $lead): Builder => $lead->where('location_id', $user->location_id),
+            fn (Builder $lead): Builder => $lead->visibleTo($user),
         );
     }
 

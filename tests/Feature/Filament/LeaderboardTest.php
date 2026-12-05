@@ -89,6 +89,23 @@ class LeaderboardTest extends TestCase
             ->assertSee($miami->name);
     }
 
+    public function test_agent_still_sees_a_teammate_on_the_leaderboard_when_leads_are_limited(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        $office = Location::factory()->agentsSeeOwnLeadsOnly()->create();
+        $agent = User::factory()->for($office)->create(['name' => 'Ada Agent']);
+        $teammate = User::factory()->for($office)->create(['name' => 'Jordan Teammate']);
+        $closedStatus = $this->closedStatus();
+        $this->assignAgent($this->closedSale($office, $closedStatus, '400000.00', '2026-06-01'), $teammate);
+
+        Livewire::actingAs($agent)
+            ->test(LeaderboardTable::class, [
+                'period' => LeaderboardPeriod::YearToDate,
+            ])
+            ->assertCanSeeTableRecords([$teammate]);
+    }
+
     public function test_personal_dashboard_does_not_include_the_leaderboard(): void
     {
         $agent = User::factory()->create();

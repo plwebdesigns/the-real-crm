@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Models\Lead;
+use App\Models\Location;
 use App\Models\Task;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -71,5 +72,46 @@ class TaskPolicyTest extends TestCase
         $this->assertTrue($manager->can('view', $task));
         $this->assertTrue($manager->can('update', $task));
         $this->assertTrue($manager->can('delete', $task));
+    }
+
+    public function test_agent_tasks_follow_the_lead_when_the_office_limits_leads(): void
+    {
+        $location = Location::factory()->agentsSeeOwnLeadsOnly()->create();
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $manager = User::factory()->officeManager()->for($location)->create();
+        $mine = Lead::factory()->recycle($location)->create();
+        $mine->agents()->attach($agent);
+        $theirs = Lead::factory()->recycle($location)->create();
+        $theirs->agents()->attach($teammate);
+        $unassigned = Lead::factory()->recycle($location)->create();
+        $myTask = Task::factory()->for($mine)->create();
+        $theirTask = Task::factory()->for($theirs)->create();
+        $queued = Task::factory()->for($unassigned)->create([
+            'user_id' => null,
+            'needs_admin_assignment' => true,
+        ]);
+
+        $this->assertTrue($agent->can('view', $myTask));
+        $this->assertTrue($agent->can('update', $myTask));
+        $this->assertTrue($agent->can('delete', $myTask));
+        $this->assertFalse($agent->can('view', $theirTask));
+        $this->assertFalse($agent->can('update', $theirTask));
+        $this->assertFalse($agent->can('view', $queued));
+        $this->assertTrue($manager->can('view', $queued));
+        $this->assertTrue($manager->can('update', $queued));
+    }
+
+    public function test_agent_sees_a_teammates_task_when_the_office_shares_leads(): void
+    {
+        $location = Location::factory()->create(['agents_see_own_leads_only' => false]);
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $theirs = Lead::factory()->recycle($location)->create();
+        $theirs->agents()->attach($teammate);
+        $task = Task::factory()->for($theirs)->create();
+
+        $this->assertTrue($agent->can('view', $task));
+        $this->assertTrue($agent->can('update', $task));
     }
 }

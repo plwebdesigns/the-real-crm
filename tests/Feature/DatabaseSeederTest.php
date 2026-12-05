@@ -226,7 +226,28 @@ class DatabaseSeederTest extends TestCase
         )->exists());
         $this->assertSame('Downtown', $broker->leads()->first()?->office?->name);
 
-        $this->assertSame(36, Task::query()->visibleTo($demo)->whereNull('action_plan_enrollment_id')->count());
+        $downtown = Location::query()->where('name', 'Downtown')->firstOrFail();
+        $westside = Location::query()->where('name', 'Westside')->firstOrFail();
+
+        $this->assertTrue($downtown->agents_see_own_leads_only);
+        $this->assertFalse($westside->agents_see_own_leads_only);
+        $this->assertSame(
+            $demo->leads()->count(),
+            Lead::query()->visibleTo($demo)->count(),
+        );
+
+        $westsideAgent = User::query()
+            ->where('location_id', $westside->id)
+            ->where('role', UserRole::Agent)
+            ->where('email', '!=', 'westsideadmin@example.com')
+            ->firstOrFail();
+
+        $this->assertGreaterThan(
+            $westsideAgent->leads()->count(),
+            Lead::query()->visibleTo($westsideAgent)->count(),
+        );
+
+        $this->assertSame(6, Task::query()->visibleTo($demo)->whereNull('action_plan_enrollment_id')->count());
         $this->assertSame(36, Task::query()->visibleTo($downtownAdmin)->whereNull('action_plan_enrollment_id')->count());
         $this->assertSame(30, Task::query()->visibleTo($westsideAdmin)->count());
         $this->assertSame(66, Task::query()->visibleTo($superAdmin)->whereNull('action_plan_enrollment_id')->count());

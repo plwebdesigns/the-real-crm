@@ -12,7 +12,7 @@ class LocationSeeder extends Seeder
      */
     public function run(): void
     {
-        Location::factory()->create([
+        Location::factory()->agentsSeeOwnLeadsOnly()->create([
             'name' => 'Downtown',
         ]);
 

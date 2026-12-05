@@ -98,4 +98,33 @@ class SalePolicyTest extends TestCase
         $this->assertTrue($broker->can('delete', $sale));
         $this->assertTrue($broker->can('deleteAny', Sale::class));
     }
+
+    public function test_agent_sales_stay_assigned_only_when_the_office_limits_leads(): void
+    {
+        $location = Location::factory()->agentsSeeOwnLeadsOnly()->create();
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $mine = Sale::factory()->withoutAgents()->recycle($location)->create();
+        $mine->agents()->attach($agent, ['commission_percent' => 100]);
+        $theirs = Sale::factory()->withoutAgents()->recycle($location)->create();
+        $theirs->agents()->attach($teammate, ['commission_percent' => 100]);
+
+        $this->assertTrue($agent->can('view', $mine));
+        $this->assertTrue($agent->can('update', $mine));
+        $this->assertFalse($agent->can('delete', $mine));
+        $this->assertFalse($agent->can('view', $theirs));
+        $this->assertFalse($agent->can('update', $theirs));
+    }
+
+    public function test_agent_sales_stay_assigned_only_when_the_office_shares_leads(): void
+    {
+        $location = Location::factory()->create(['agents_see_own_leads_only' => false]);
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $theirs = Sale::factory()->withoutAgents()->recycle($location)->create();
+        $theirs->agents()->attach($teammate, ['commission_percent' => 100]);
+
+        $this->assertFalse($agent->can('view', $theirs));
+        $this->assertFalse($agent->can('update', $theirs));
+    }
 }
