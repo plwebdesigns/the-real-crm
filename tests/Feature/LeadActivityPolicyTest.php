@@ -49,4 +49,16 @@ class LeadActivityPolicyTest extends TestCase
         $this->assertTrue($admin->can('update', $activity));
         $this->assertTrue($admin->can('delete', $activity));
     }
+
+    public function test_broker_can_view_an_activity_in_any_office_and_cannot_change_it(): void
+    {
+        $broker = User::factory()->broker()->create();
+        $activity = LeadActivity::factory()->create();
+
+        $this->assertTrue($broker->can('viewAny', LeadActivity::class));
+        $this->assertFalse($broker->can('create', LeadActivity::class));
+        $this->assertTrue($broker->can('view', $activity));
+        $this->assertFalse($broker->can('update', $activity));
+        $this->assertFalse($broker->can('delete', $activity));
+    }
 }

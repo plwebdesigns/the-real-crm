@@ -2,6 +2,7 @@
 
 namespace Database\Factories;
 
+use App\Enums\UserRole;
 use App\Models\Location;
 use App\Models\User;
 use Illuminate\Database\Eloquent\Factories\Factory;
@@ -32,19 +33,49 @@ class UserFactory extends Factory
             'password' => static::$password ??= Hash::make('password'),
             'password_set_at' => now(),
             'remember_token' => Str::random(10),
-            'is_admin' => false,
-            'is_super_admin' => false,
+            'role' => UserRole::Agent,
             'location_id' => Location::factory(),
         ];
     }
 
     /**
-     * Indicate that the user is an administrator.
+     * Indicate that the user is an agent in an office.
+     */
+    public function agent(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'role' => UserRole::Agent,
+        ]);
+    }
+
+    /**
+     * Indicate that the user runs one office.
+     */
+    public function officeManager(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'role' => UserRole::OfficeManager,
+        ]);
+    }
+
+    /**
+     * Indicate that the user is an office manager.
+     *
+     * Kept so existing call sites that say `admin()` still build an office manager.
      */
     public function admin(): static
     {
+        return $this->officeManager();
+    }
+
+    /**
+     * Indicate that the user is a firm-wide read-only broker.
+     */
+    public function broker(): static
+    {
         return $this->state(fn (array $attributes): array => [
-            'is_admin' => true,
+            'role' => UserRole::Broker,
+            'location_id' => null,
         ]);
     }
 
@@ -54,9 +85,18 @@ class UserFactory extends Factory
     public function superAdmin(): static
     {
         return $this->state(fn (array $attributes): array => [
-            'is_admin' => true,
-            'is_super_admin' => true,
+            'role' => UserRole::SuperAdmin,
             'location_id' => null,
+        ]);
+    }
+
+    /**
+     * Indicate that the user cannot sign in.
+     */
+    public function deactivated(): static
+    {
+        return $this->state(fn (array $attributes): array => [
+            'deactivated_at' => now(),
         ]);
     }
 

@@ -73,4 +73,19 @@ class ActionPlanPolicyTest extends TestCase
         $this->assertFalse($agent->can('delete', $plan));
         $this->assertFalse($agent->can('deleteAny', ActionPlan::class));
     }
+
+    public function test_broker_can_view_every_plan_and_cannot_change_one(): void
+    {
+        $broker = User::factory()->broker()->create();
+        $plan = ActionPlan::factory()->create();
+        $firmWide = ActionPlan::factory()->firmWide()->create();
+
+        $this->assertTrue($broker->can('viewAny', ActionPlan::class));
+        $this->assertFalse($broker->can('create', ActionPlan::class));
+        $this->assertTrue($broker->can('view', $plan));
+        $this->assertTrue($broker->can('view', $firmWide));
+        $this->assertFalse($broker->can('update', $plan));
+        $this->assertFalse($broker->can('delete', $firmWide));
+        $this->assertFalse($broker->can('deleteAny', ActionPlan::class));
+    }
 }

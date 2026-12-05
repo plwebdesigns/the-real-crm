@@ -367,7 +367,7 @@ class Lead extends Model
     #[Scope]
     protected function visibleTo(Builder $query, User $user): Builder
     {
-        if ($user->is_super_admin) {
+        if ($user->seesAllOffices()) {
             return $query;
         }
 

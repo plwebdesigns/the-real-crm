@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\UserRole;
 use Database\Factories\UserFactory;
 use Filament\Auth\Notifications\VerifyEmail;
 use Filament\Facades\Filament;
@@ -20,7 +21,7 @@ use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
 use Illuminate\Support\Facades\URL;
 
-#[Fillable(['name', 'email', 'password', 'is_admin', 'is_super_admin', 'location_id', 'receives_task_reminder_emails', 'routing_paused'])]
+#[Fillable(['name', 'email', 'password', 'role', 'location_id', 'receives_task_reminder_emails', 'routing_paused'])]
 #[Hidden(['password', 'remember_token'])]
 class User extends Authenticatable implements FilamentUser, MustVerifyEmail
 {
@@ -31,8 +32,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
      * @var array<string, mixed>
      */
     protected $attributes = [
-        'is_admin' => false,
-        'is_super_admin' => false,
+        'role' => 'agent',
         'receives_task_reminder_emails' => false,
         'routing_paused' => false,
     ];
@@ -48,8 +48,8 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
             'email_verified_at' => 'datetime',
             'password' => 'hashed',
             'password_set_at' => 'datetime',
-            'is_admin' => 'boolean',
-            'is_super_admin' => 'boolean',
+            'role' => UserRole::class,
+            'deactivated_at' => 'datetime',
             'receives_task_reminder_emails' => 'boolean',
             'routing_paused' => 'boolean',
             'last_assigned_at' => 'datetime',
@@ -98,12 +98,96 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
 
     public function canAccessPanel(Panel $panel): bool
     {
-        return true;
+        return ! $this->isDeactivated();
+    }
+
+    public function isDeactivated(): bool
+    {
+        return $this->deactivated_at !== null;
+    }
+
+    public function deactivate(): void
+    {
+        if ($this->isDeactivated()) {
+            return;
+        }
+
+        $this->forceFill([
+            'deactivated_at' => now(),
+        ])->save();
+    }
+
+    public function reactivate(): void
+    {
+        if (! $this->isDeactivated()) {
+            return;
+        }
+
+        $this->forceFill([
+            'deactivated_at' => null,
+        ])->save();
+    }
+
+    public function isAgent(): bool
+    {
+        return $this->role === UserRole::Agent;
+    }
+
+    public function isOfficeManager(): bool
+    {
+        return $this->role === UserRole::OfficeManager;
+    }
+
+    public function isBroker(): bool
+    {
+        return $this->role === UserRole::Broker;
+    }
+
+    public function isSuperAdmin(): bool
+    {
+        return $this->role === UserRole::SuperAdmin;
+    }
+
+    /**
+     * Office manager or super admin. Replaces the old `is_admin` flag.
+     */
+    public function canAdminister(): bool
+    {
+        return $this->role instanceof UserRole && $this->role->canAdminister();
+    }
+
+    /**
+     * Broker or super admin. Replaces `is_super_admin` where the check was
+     * about seeing every office, not about editing.
+     */
+    public function seesAllOffices(): bool
+    {
+        return $this->role instanceof UserRole && $this->role->seesAllOffices();
+    }
+
+    public function isReadOnly(): bool
+    {
+        return $this->role instanceof UserRole && $this->role->isReadOnly();
+    }
+
+    public function requiresLocation(): bool
+    {
+        return ! $this->role instanceof UserRole || $this->role->requiresLocation();
+    }
+
+    public function canViewAnalytics(): bool
+    {
+        return $this->canAdminister() || $this->isBroker();
+    }
+
+    public function canViewFirmLookups(): bool
+    {
+        return $this->isOfficeManager() || $this->isBroker() || $this->isSuperAdmin();
     }
 
     public function canAccessLocation(?int $locationId): bool
     {
-        if ($this->is_super_admin) {
+        if ($this->seesAllOffices()) {
             return true;
         }
 
@@ -163,7 +247,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
     #[Scope]
     protected function visibleTo(Builder $query, User $user): Builder
     {
-        if ($user->is_super_admin) {
+        if ($user->seesAllOffices()) {
             return $query;
         }
 

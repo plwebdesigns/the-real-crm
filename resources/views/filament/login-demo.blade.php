@@ -12,11 +12,15 @@
             <span class="login-demo-email">superadmin@example.com</span>
         </li>
         <li>
-            <span>Downtown admin</span>
+            <span>Broker</span>
+            <span class="login-demo-email">broker@example.com</span>
+        </li>
+        <li>
+            <span>Downtown office manager</span>
             <span class="login-demo-email">downtownadmin@example.com</span>
         </li>
         <li>
-            <span>Westside admin</span>
+            <span>Westside office manager</span>
             <span class="login-demo-email">westsideadmin@example.com</span>
         </li>
         <li>

@@ -55,13 +55,29 @@ class LeadStatusResourceTest extends TestCase
     }
 
     #[DataProvider('lookupResources')]
-    public function test_location_admin_cannot_view_lookup_resource(string $resource): void
+    public function test_office_manager_can_view_lookup_resource(string $resource): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->officeManager()->create();
 
         $this->actingAs($admin)
             ->get($resource::getUrl(isAbsolute: false))
-            ->assertForbidden();
+            ->assertOk();
+    }
+
+    /**
+     * @param  class-string  $page
+     * @param  class-string<Model>  $model
+     */
+    #[DataProvider('lookupPages')]
+    public function test_office_manager_cannot_create_a_lookup_record(string $page, string $model): void
+    {
+        $admin = User::factory()->officeManager()->create();
+
+        Livewire::actingAs($admin)
+            ->test($page)
+            ->assertActionHidden('create');
+
+        $this->assertSame(0, $model::query()->count());
     }
 
     #[DataProvider('lookupResources')]
@@ -104,9 +120,9 @@ class LeadStatusResourceTest extends TestCase
     }
 
     #[DataProvider('lookupResources')]
-    public function test_location_admin_does_not_see_lookup_resources_in_navigation(string $resource): void
+    public function test_office_manager_sees_lookup_resources_in_navigation(string $resource): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->officeManager()->create();
         $label = $resource::getNavigationLabel();
 
         $html = $this->actingAs($admin)
@@ -114,7 +130,7 @@ class LeadStatusResourceTest extends TestCase
             ->assertOk()
             ->getContent();
 
-        $this->assertDoesNotMatchRegularExpression(
+        $this->assertMatchesRegularExpression(
             '/fi-sidebar-item-label\b[^>]*>\s*'.preg_quote($label, '/').'\s*</s',
             (string) $html,
         );

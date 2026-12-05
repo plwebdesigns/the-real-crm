@@ -2,9 +2,9 @@
 
 namespace App\Policies;
 
-use App\Policies\Concerns\AllowsSuperAdministrators;
+use App\Policies\Concerns\AllowsFirmLookupReaders;
 
 class SaleStatusPolicy
 {
-    use AllowsSuperAdministrators;
+    use AllowsFirmLookupReaders;
 }

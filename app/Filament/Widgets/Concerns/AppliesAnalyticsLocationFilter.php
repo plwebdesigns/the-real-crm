@@ -17,7 +17,7 @@ trait AppliesAnalyticsLocationFilter
     {
         $user = auth()->user();
 
-        if (! $user instanceof User || ! $user->is_super_admin) {
+        if (! $user instanceof User || ! $user->seesAllOffices()) {
             return null;
         }
 

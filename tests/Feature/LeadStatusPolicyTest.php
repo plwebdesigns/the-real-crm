@@ -4,6 +4,7 @@ namespace Tests\Feature;
 
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
+use App\Models\SaleDocumentChecklistItem;
 use App\Models\SaleStatus;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
@@ -23,6 +24,7 @@ class LeadStatusPolicyTest extends TestCase
             'lead status' => [LeadStatus::class],
             'sale status' => [SaleStatus::class],
             'lead source' => [LeadSource::class],
+            'sale checklist item' => [SaleDocumentChecklistItem::class],
         ];
     }
 
@@ -40,16 +42,31 @@ class LeadStatusPolicyTest extends TestCase
     }
 
     #[DataProvider('lookupModels')]
-    public function test_location_admin_cannot_manage_lookup_records(string $model): void
+    public function test_office_manager_can_view_lookup_records_and_cannot_change_them(string $model): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->officeManager()->create();
         $record = $model::factory()->create();
 
-        $this->assertFalse($admin->can('viewAny', $model));
+        $this->assertTrue($admin->can('viewAny', $model));
+        $this->assertTrue($admin->can('view', $record));
         $this->assertFalse($admin->can('create', $model));
         $this->assertFalse($admin->can('update', $record));
         $this->assertFalse($admin->can('delete', $record));
         $this->assertFalse($admin->can('deleteAny', $model));
+    }
+
+    #[DataProvider('lookupModels')]
+    public function test_broker_can_view_lookup_records_and_cannot_change_them(string $model): void
+    {
+        $broker = User::factory()->broker()->create();
+        $record = $model::factory()->create();
+
+        $this->assertTrue($broker->can('viewAny', $model));
+        $this->assertTrue($broker->can('view', $record));
+        $this->assertFalse($broker->can('create', $model));
+        $this->assertFalse($broker->can('update', $record));
+        $this->assertFalse($broker->can('delete', $record));
+        $this->assertFalse($broker->can('deleteAny', $model));
     }
 
     #[DataProvider('lookupModels')]

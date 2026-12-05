@@ -38,7 +38,7 @@ class Analytics extends Dashboard
     {
         $user = auth()->user();
 
-        return $user instanceof User && $user->is_admin;
+        return $user instanceof User && $user->canViewAnalytics();
     }
 
     public function booted(): void
@@ -85,7 +85,7 @@ class Analytics extends Dashboard
                     ->visible(function (): bool {
                         $user = auth()->user();
 
-                        return $user instanceof User && $user->is_super_admin;
+                        return $user instanceof User && $user->seesAllOffices();
                     }),
             ]);
     }
@@ -111,7 +111,7 @@ class Analytics extends Dashboard
     {
         $user = auth()->user();
 
-        if (! $user instanceof User || ! $user->is_super_admin) {
+        if (! $user instanceof User || ! $user->seesAllOffices()) {
             return false;
         }
 

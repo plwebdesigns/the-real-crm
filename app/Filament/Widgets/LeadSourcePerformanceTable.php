@@ -39,7 +39,7 @@ class LeadSourcePerformanceTable extends TableWidget
     {
         $user = auth()->user();
 
-        return $user instanceof User && $user->is_admin;
+        return $user instanceof User && $user->canViewAnalytics();
     }
 
     public function table(Table $table): Table

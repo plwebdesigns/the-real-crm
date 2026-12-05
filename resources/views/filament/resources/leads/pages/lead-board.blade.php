@@ -259,7 +259,7 @@
                                 </p>
                             @endif
 
-                            @if (auth()->user()?->is_super_admin && $lead->office)
+                            @if (auth()->user()?->seesAllOffices() && $lead->office)
                                 <p class="lead-board-card-office">
                                     {{ $lead->office->name }}
                                 </p>

@@ -2,9 +2,9 @@
 
 namespace App\Policies;
 
-use App\Policies\Concerns\AllowsAdministrators;
+use App\Policies\Concerns\AllowsFirmLookupReaders;
 
 class SaleDocumentChecklistItemPolicy
 {
-    use AllowsAdministrators;
+    use AllowsFirmLookupReaders;
 }

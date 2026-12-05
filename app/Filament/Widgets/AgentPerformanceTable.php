@@ -40,7 +40,7 @@ class AgentPerformanceTable extends TableWidget
     {
         $user = auth()->user();
 
-        return $user instanceof User && $user->is_admin;
+        return $user instanceof User && $user->canViewAnalytics();
     }
 
     public function table(Table $table): Table
@@ -58,7 +58,7 @@ class AgentPerformanceTable extends TableWidget
                     ->placeholder('All locations')
                     ->sortable()
                     ->toggleable()
-                    ->visible(fn (): bool => auth()->user()?->is_super_admin ?? false),
+                    ->visible(fn (): bool => auth()->user()?->seesAllOffices() ?? false),
                 TextColumn::make('closed_sales_count')
                     ->label('Closed sales')
                     ->numeric()

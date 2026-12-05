@@ -2,7 +2,9 @@
 
 namespace Tests\Feature\Filament;
 
+use App\Enums\UserRole;
 use App\Filament\Resources\Users\Pages\CreateUser;
+use App\Filament\Resources\Users\Pages\EditUser;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\UserResource;
 use App\Models\Location;
@@ -47,7 +49,7 @@ class UserResourceTest extends TestCase
             ->fillForm([
                 'name' => 'Jordan Agent',
                 'email' => 'jordan@example.com',
-                'is_admin' => false,
+                'role' => UserRole::Agent->value,
             ])
             ->call('create')
             ->assertHasNoFormErrors();
@@ -55,32 +57,78 @@ class UserResourceTest extends TestCase
         $this->assertDatabaseHas(User::class, [
             'name' => 'Jordan Agent',
             'email' => 'jordan@example.com',
-            'is_admin' => false,
-            'is_super_admin' => false,
+            'role' => UserRole::Agent->value,
             'location_id' => $admin->location_id,
         ]);
     }
 
-    public function test_location_admin_cannot_create_a_super_admin(): void
+    public function test_office_manager_cannot_create_a_broker_or_super_admin(): void
     {
-        $admin = User::factory()->admin()->create();
+        $admin = User::factory()->officeManager()->create();
 
         Livewire::actingAs($admin)
             ->test(CreateUser::class)
             ->fillForm([
                 'name' => 'Escalated Admin',
                 'email' => 'escalated@example.com',
-                'is_admin' => true,
+                'role' => UserRole::Broker->value,
+            ])
+            ->call('create')
+            ->assertHasFormErrors(['role']);
+
+        $this->assertDatabaseMissing(User::class, [
+            'email' => 'escalated@example.com',
+        ]);
+
+        $forced = invade(Livewire::actingAs($admin)->test(CreateUser::class)->instance())
+            ->constrainUserLocationFields([
+                'role' => UserRole::SuperAdmin->value,
+                'location_id' => null,
+            ]);
+
+        $this->assertSame(UserRole::Agent->value, $forced['role']);
+        $this->assertSame($admin->location_id, $forced['location_id']);
+    }
+
+    public function test_super_admin_can_create_a_broker_without_an_office(): void
+    {
+        $admin = User::factory()->superAdmin()->create();
+
+        Livewire::actingAs($admin)
+            ->test(CreateUser::class)
+            ->fillForm([
+                'name' => 'Riley Broker',
+                'email' => 'riley@example.com',
+                'role' => UserRole::Broker->value,
             ])
             ->call('create')
             ->assertHasNoFormErrors();
 
         $this->assertDatabaseHas(User::class, [
-            'email' => 'escalated@example.com',
-            'is_admin' => true,
-            'is_super_admin' => false,
-            'location_id' => $admin->location_id,
+            'email' => 'riley@example.com',
+            'role' => UserRole::Broker->value,
+            'location_id' => null,
         ]);
+    }
+
+    public function test_office_manager_deactivates_and_reactivates_an_agent(): void
+    {
+        $location = Location::factory()->create();
+        $admin = User::factory()->officeManager()->for($location)->create();
+        $agent = User::factory()->for($location)->create();
+
+        Livewire::actingAs($admin)
+            ->test(EditUser::class, ['record' => $agent->getRouteKey()])
+            ->assertActionVisible('deactivate')
+            ->callAction('deactivate');
+
+        $this->assertNotNull($agent->fresh()->deactivated_at);
+
+        Livewire::actingAs($admin)
+            ->test(ListUsers::class)
+            ->callTableAction('reactivate', $agent);
+
+        $this->assertNull($agent->fresh()->deactivated_at);
     }
 
     public function test_location_admin_does_not_see_agents_from_another_location(): void
