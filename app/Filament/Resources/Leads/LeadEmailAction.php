@@ -20,13 +20,23 @@ class LeadEmailAction
             ->icon(Heroicon::OutlinedEnvelope)
             ->modalHeading('Email lead')
             ->modalSubmitActionLabel('Send')
-            ->successNotificationTitle('Email queued.')
+            ->successNotificationTitle(function (): string {
+                if (app(SendLeadEmail::class)->logsLocally()) {
+                    return 'Email logged. Nothing was delivered.';
+                }
+
+                return 'Email queued.';
+            })
             ->authorize(function (Lead $record): bool {
                 $user = auth()->user();
 
                 return $user instanceof User && $user->can('sendEmail', $record);
             })
-            ->modalDescription(fn (Lead $record): ?string => app(SendLeadEmail::class)->refusalReason($record))
+            ->modalDescription(function (Lead $record): ?string {
+                $sender = app(SendLeadEmail::class);
+
+                return $sender->refusalReason($record) ?? $sender->inboundWarning();
+            })
             ->modalSubmitAction(function (Action $action, Lead $record): Action|false {
                 if (app(SendLeadEmail::class)->refusalReason($record) !== null) {
                     return false;

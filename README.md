@@ -328,11 +328,19 @@ php artisan test
 
 ## Email setup
 
-Agents email a lead from the leads list, the lead edit page, or My leads. The message is queued. It shows on the activity timeline immediately as an outgoing email. Replies land on that same timeline. Production still uses the `log` mailer until the variables below are set. This section does not change that default.
+Agents email a lead from the leads list, the lead edit page, or My leads. The message is queued and shows on the activity timeline immediately as an outgoing email. Outbound delivery uses whatever `MAIL_MAILER` the environment already has. Inbound reply logging is optional and can be added later.
 
-### Environment
+The shipped `config/mail.php` default is still `log`. A deployed environment that sets `MAIL_MAILER=mailgun` delivers. This section does not change that default.
 
-Set these in the environment that should actually deliver mail. `MAILGUN_SECRET` is the sending API key. `MAILGUN_WEBHOOK_SIGNING_KEY` is the separate HTTP webhook signing key from Mailgun (Sending → Webhooks → HTTP webhook signing key, or Account settings → API keys). They are not the same value.
+### Local testing
+
+When `APP_ENV=local`, lead emails always use the `log` mailer, even if `MAIL_MAILER` is `mailgun`. Nothing is delivered. The message is still queued and still written on the lead timeline, with `meta.status` of `logged`. The success notice says **Email logged. Nothing was delivered.** The log mailer writes the message to the application log when the queue worker runs it.
+
+`APP_ENV=testing` (PHPUnit) and every other environment follow `MAIL_MAILER`.
+
+### Outbound
+
+Outbound works without any inbound settings. Production that already sends through Mailgun only needs the sending variables and a queue worker:
 
 ```dotenv
 MAIL_MAILER=mailgun
@@ -342,19 +350,28 @@ MAIL_FROM_NAME="${APP_NAME}"
 MAILGUN_DOMAIN=mg.example.com
 MAILGUN_SECRET=key-your-sending-api-key
 MAILGUN_ENDPOINT=api.mailgun.net
-MAILGUN_WEBHOOK_SIGNING_KEY=your-http-webhook-signing-key
-MAILGUN_INBOUND_DOMAIN=inbound.example.com
 
 QUEUE_CONNECTION=database
 ```
 
-Use `MAILGUN_ENDPOINT=api.eu.mailgun.net` for an EU domain. `MAIL_FROM_ADDRESS` must be an authorized sender on `MAILGUN_DOMAIN`. The From name on a lead email is the agent who clicked Send. The From address stays `MAIL_FROM_ADDRESS`, because Mailgun will only send from the verified domain. Reply-To is `lead-{token}@MAILGUN_INBOUND_DOMAIN`. Each lead gets that token the first time someone emails them.
+Use `MAILGUN_ENDPOINT=api.eu.mailgun.net` for an EU domain. `MAIL_FROM_ADDRESS` must be an authorized sender on `MAILGUN_DOMAIN`. The From name on a lead email is the agent who clicked Send. The From address stays `MAIL_FROM_ADDRESS`, because Mailgun will only send from the verified domain.
 
-Leave `MAIL_MAILER=log` until the domain is verified. With `log`, messages are written to the log and nothing is delivered. A missing `MAILGUN_INBOUND_DOMAIN` blocks Send, because the message would have nowhere for a reply to go.
+If `MAILGUN_INBOUND_DOMAIN` is empty, Send still works. The dialog warns: **Inbound email isn't configured, so replies won't be logged.** Reply-To is the sending user's email, so a reply reaches that person. It is not logged on the lead.
+
+### Inbound (optional)
+
+Set these only when replies should be logged on the lead. `MAILGUN_WEBHOOK_SIGNING_KEY` is the HTTP webhook signing key from Mailgun (Sending → Webhooks, or Account settings → API keys). It is not `MAILGUN_SECRET`.
+
+```dotenv
+MAILGUN_WEBHOOK_SIGNING_KEY=your-http-webhook-signing-key
+MAILGUN_INBOUND_DOMAIN=inbound.example.com
+```
+
+Reply-To is then `lead-{token}@MAILGUN_INBOUND_DOMAIN`. Each lead gets that token the first time someone emails them.
 
 ### DNS
 
-Add the records Mailgun shows for the sending domain. The names below are the usual ones. Copy the exact host and value from the domain page in Mailgun if they differ.
+Sending-domain SPF and DKIM are what let Mailgun deliver outbound mail. Skip them if that domain already sends. The names below are the usual ones. Copy the exact host and value from the domain page in Mailgun if they differ. The MX records are only for inbound replies.
 
 | Record | Host | Value |
 |---|---|---|
@@ -362,7 +379,7 @@ Add the records Mailgun shows for the sending domain. The names below are the us
 | TXT (DKIM) | `smtp._domainkey.mg.example.com` | The public key Mailgun shows for that domain |
 | CNAME (tracking, optional) | `email.mg.example.com` | `mailgun.org` |
 
-For the inbound host, add Mailgun's receiving MX records on `inbound.example.com`:
+For optional inbound logging, add Mailgun's receiving MX records on `inbound.example.com`:
 
 | Record | Host | Priority | Value |
 |---|---|---|---|
@@ -393,12 +410,12 @@ php artisan queue:work
 
 Keep that process up (systemd, Supervisor, or the host's process manager). `queue:work` exits when the deploy replaces the code, so the process manager should restart it. Failed jobs land in `failed_jobs` after the queue's retries. `php artisan queue:failed` lists them and `php artisan queue:retry all` runs them again.
 
-Nothing in this setup switches the shipped default away from `MAIL_MAILER=log`.
+Outbound does not wait on the inbound route. Lead mail is queued either way. On `APP_ENV=local` the queued mailer is `log`, so the worker writes the message to the log and does not deliver it.
 
 ### What the CRM stores
 
 Office managers, brokers, and super admins manage templates under Settings → Email templates. Templates belong to one office. Merge fields are `{first_name}`, `{agent_name}`, and `{property_location}`. The mailing address is `locations.address`, edited on Office settings (any office manager for their office, or a broker or super admin for any office) and on the Locations form. Every outbound footer includes that address when it is set, plus the unsubscribe link.
 
-An outbound email is an activity with `direction` `out`. A reply is `direction` `in`. `meta` holds `subject`, `message_id`, and `status` (`queued` or `received`). Older activities leave both columns empty. Mailgun delivered and bounced events are not applied to `meta.status` in this version.
+An outbound email is an activity with `direction` `out`. A reply is `direction` `in`. `meta` holds `subject`, `message_id`, and `status` (`queued`, `logged` when `APP_ENV` is local, or `received`). Older activities leave both columns empty. Mailgun delivered and bounced events are not applied to `meta.status` in this version.
 
 Send does not complete an action-plan email task by itself. The dialog lists open email tasks that a plan created for that lead, and the agent checks the ones this message finishes. That marks the task complete and does not add a second "follow-up completed" activity. A reply does not complete those tasks. It notifies the assignee that the lead replied, including when the lead is in the trash. Inbound mail for a trashed lead is logged on that lead and the lead stays trashed. Trashed leads cannot be emailed.

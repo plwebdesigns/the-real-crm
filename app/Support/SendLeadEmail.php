@@ -37,11 +37,29 @@ final class SendLeadEmail
             return "This lead unsubscribed from email on {$date}.";
         }
 
-        if (blank(config('services.mailgun.inbound_domain'))) {
-            return 'Inbound email is not configured. Set MAILGUN_INBOUND_DOMAIN before sending.';
+        return null;
+    }
+
+    /**
+     * Inbound routing is optional. Sending still works, and replies go to
+     * the agent instead of the lead's token address.
+     */
+    public function inboundWarning(): ?string
+    {
+        if (filled(config('services.mailgun.inbound_domain'))) {
+            return null;
         }
 
-        return null;
+        return "Inbound email isn't configured, so replies won't be logged.";
+    }
+
+    /**
+     * A local app logs lead mail and does not deliver it, even when
+     * MAIL_MAILER is set to a real transport.
+     */
+    public function logsLocally(): bool
+    {
+        return app()->isLocal();
     }
 
     /**
@@ -76,8 +94,9 @@ final class SendLeadEmail
             ]);
         }
 
-        $lead->ensureReplyToken();
+        $replyTo = $this->replyToAddress($lead, $sender);
         $messageId = (string) Str::uuid().'@'.$this->messageIdDomain();
+        $loggedLocally = $this->logsLocally();
 
         $activity = $lead->activities()->create([
             'user_id' => $sender->id,
@@ -88,22 +107,39 @@ final class SendLeadEmail
             'meta' => [
                 'subject' => $subject,
                 'message_id' => $messageId,
-                'status' => 'queued',
+                'status' => $loggedLocally ? 'logged' : 'queued',
             ],
         ]);
 
-        Mail::to($lead->email)->queue(new LeadMessage(
+        $message = new LeadMessage(
             lead: $lead,
             sender: $sender,
             emailSubject: $subject,
             emailBody: $body,
             messageId: $messageId,
-            replyToAddress: $lead->replyToAddress(),
-        ));
+            replyToAddress: $replyTo,
+        );
+
+        $pending = $loggedLocally
+            ? Mail::mailer('log')->to($lead->email)
+            : Mail::to($lead->email);
+
+        $pending->queue($message);
 
         $this->tasks->complete($lead, $sender, $completeTaskIds);
 
         return $activity;
+    }
+
+    private function replyToAddress(Lead $lead, User $sender): string
+    {
+        if (filled(config('services.mailgun.inbound_domain'))) {
+            $lead->ensureReplyToken();
+
+            return $lead->replyToAddress();
+        }
+
+        return $sender->email;
     }
 
     private function messageIdDomain(): string
@@ -119,6 +155,8 @@ final class SendLeadEmail
             }
         }
 
-        return (string) config('services.mailgun.inbound_domain');
+        $inbound = (string) config('services.mailgun.inbound_domain');
+
+        return $inbound !== '' ? $inbound : 'localhost';
     }
 }

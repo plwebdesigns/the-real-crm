@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Enums\LeadActivityDirection;
 use App\Enums\LeadActivityType;
 use App\Enums\TaskType;
+use App\Filament\Resources\Leads\LeadEmailAction;
 use App\Filament\Resources\Leads\Pages\EditLead;
 use App\Filament\Resources\Leads\Pages\ListLeads;
 use App\Filament\Resources\Leads\RelationManagers\ActivitiesRelationManager;
@@ -201,27 +202,85 @@ class SendLeadEmailTest extends TestCase
         Mail::assertNothingQueued();
     }
 
-    public function test_send_is_refused_when_the_inbound_domain_is_not_configured(): void
+    public function test_missing_inbound_domain_warns_and_still_sends_to_the_agent(): void
     {
         Mail::fake();
         config(['services.mailgun.inbound_domain' => null]);
 
         $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create([
+            'email' => 'ada.agent@example.com',
+        ]);
+        $lead = Lead::factory()->recycle($location)->create([
+            'email' => 'grace@example.com',
+        ]);
+
+        Livewire::actingAs($agent)
+            ->test(ListLeads::class)
+            ->mountTableAction('sendEmail', $lead)
+            ->assertMountedActionModalSee("Inbound email isn't configured, so replies won't be logged.")
+            ->fillForm([
+                'subject' => 'Hello',
+                'body' => 'Still sending.',
+            ])
+            ->callMountedTableAction()
+            ->assertHasNoTableActionErrors()
+            ->assertNotified('Email queued.');
+
+        $lead->refresh();
+        $activity = $lead->activities()->first();
+
+        $this->assertNotNull($activity);
+        $this->assertNull($lead->reply_token);
+        $this->assertSame('queued', $activity->meta['status']);
+        $this->assertSame('Still sending.', $activity->body);
+
+        Mail::assertQueued(LeadMessage::class, function (LeadMessage $mail) use ($agent): bool {
+            return $mail->hasTo('grace@example.com')
+                && $mail->replyToAddress === 'ada.agent@example.com'
+                && $mail->envelope()->replyTo[0]->address === $agent->email
+                && $mail->usesMailer('log') === false;
+        });
+    }
+
+    public function test_local_environment_logs_the_email_instead_of_delivering_it(): void
+    {
+        Mail::fake();
+        $this->app['env'] = 'local';
+        config([
+            'mail.default' => 'mailgun',
+            'services.mailgun.inbound_domain' => 'inbound.test',
+        ]);
+
+        $location = Location::factory()->create();
         $agent = User::factory()->for($location)->create();
-        $lead = Lead::factory()->recycle($location)->create();
+        $lead = Lead::factory()->recycle($location)->create([
+            'first_name' => 'Grace',
+            'email' => 'grace@example.com',
+        ]);
 
-        try {
-            app(SendLeadEmail::class)->send($lead, $agent, 'Hello', 'Body');
-            $this->fail('Mail was sent without an inbound domain.');
-        } catch (ValidationException $exception) {
-            $this->assertSame(
-                'Inbound email is not configured. Set MAILGUN_INBOUND_DOMAIN before sending.',
-                $exception->errors()['subject'][0],
-            );
-        }
+        $this->actingAs($agent);
 
-        Mail::assertNothingQueued();
-        $this->assertSame(0, $lead->activities()->count());
+        $activity = app(SendLeadEmail::class)->send(
+            $lead,
+            $agent,
+            'Hello {first_name}',
+            'Logged locally.',
+        );
+
+        $this->assertSame(LeadActivityDirection::Out, $activity->direction);
+        $this->assertSame('logged', $activity->meta['status']);
+        $this->assertSame('Logged locally.', $activity->body);
+        $this->assertSame(
+            'Email logged. Nothing was delivered.',
+            LeadEmailAction::make()->getSuccessNotificationTitle(),
+        );
+
+        Mail::assertQueued(LeadMessage::class, function (LeadMessage $mail): bool {
+            return $mail->hasTo('grace@example.com')
+                && $mail->usesMailer('log')
+                && $mail->emailSubject === 'Hello Grace';
+        });
     }
 
     public function test_broker_can_email_a_lead_in_any_office(): void
