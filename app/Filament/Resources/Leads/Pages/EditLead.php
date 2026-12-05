@@ -6,6 +6,8 @@ use App\Filament\Resources\Leads\LeadResource;
 use App\Models\User;
 use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
+use Filament\Actions\ForceDeleteAction;
+use Filament\Actions\RestoreAction;
 use Filament\Resources\Pages\EditRecord;
 
 class EditLead extends EditRecord
@@ -20,6 +22,8 @@ class EditLead extends EditRecord
                 ->url(fn (): string => LeadResource::getUrl('create', [
                     'related' => $this->getRecord()->id,
                 ], isAbsolute: false)),
+            RestoreAction::make(),
+            ForceDeleteAction::make(),
             DeleteAction::make(),
         ];
     }

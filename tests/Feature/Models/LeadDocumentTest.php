@@ -14,16 +14,22 @@ class LeadDocumentTest extends TestCase
 {
     use LazilyRefreshDatabase;
 
-    public function test_deleting_a_lead_removes_its_documents_from_storage(): void
+    public function test_force_deleting_a_lead_removes_its_documents_from_storage(): void
     {
         Storage::fake('local');
 
         $lead = Lead::factory()->create();
-        $this->storeDocument($lead, 'lead-documents/'.$lead->id.'/pre-approval.pdf');
+        $path = 'lead-documents/'.$lead->id.'/pre-approval.pdf';
+        $this->storeDocument($lead, $path);
 
         $lead->delete();
 
-        Storage::disk('local')->assertMissing('lead-documents/'.$lead->id.'/pre-approval.pdf');
+        Storage::disk('local')->assertExists($path);
+        $this->assertSame(1, LeadDocument::query()->count());
+
+        $lead->forceDelete();
+
+        Storage::disk('local')->assertMissing($path);
         $this->assertSame(0, LeadDocument::query()->count());
     }
 

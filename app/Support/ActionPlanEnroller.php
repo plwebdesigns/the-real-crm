@@ -72,6 +72,10 @@ class ActionPlanEnroller
 
     public function handleLeadUpdated(Lead $lead): void
     {
+        if ($lead->trashed()) {
+            return;
+        }
+
         if ($lead->wasChanged('lead_status_id') && $this->leadIsLost($lead)) {
             $this->pending->pull((int) $lead->getKey());
             $this->endActiveForLead($lead, ActionPlanEndReason::Lost);

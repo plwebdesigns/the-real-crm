@@ -13,11 +13,13 @@ use App\Filament\Resources\Leads\RelationManagers\TasksRelationManager;
 use App\Filament\Resources\Leads\Schemas\LeadForm;
 use App\Filament\Resources\Leads\Tables\LeadsTable;
 use App\Models\Lead;
+use App\Models\User;
 use BackedEnum;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class LeadResource extends Resource
@@ -35,6 +37,24 @@ class LeadResource extends Resource
     public static function getRecordTitle(?Model $record): ?string
     {
         return $record instanceof Lead ? $record->getFullNameAttribute() : null;
+    }
+
+    /**
+     * Office managers, brokers, and super admins can open a trashed lead.
+     * Agents stay on the default scope, which hides trashed rows.
+     *
+     * @return Builder<Lead>
+     */
+    public static function getRecordRouteBindingEloquentQuery(): Builder
+    {
+        $query = parent::getRecordRouteBindingEloquentQuery();
+        $user = auth()->user();
+
+        if ($user instanceof User && $user->canAdminister()) {
+            return $query->withTrashed();
+        }
+
+        return $query;
     }
 
     public static function form(Schema $schema): Schema

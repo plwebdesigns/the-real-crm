@@ -45,15 +45,26 @@ class TaskPolicy
 
     private function canViewLead(User $user, Task $task): bool
     {
-        $lead = $task->lead;
+        $lead = $this->leadIncludingTrashed($task);
 
         return $lead instanceof Lead && $user->can('view', $lead);
     }
 
     private function canUpdateLead(User $user, Task $task): bool
     {
-        $lead = $task->lead;
+        $lead = $this->leadIncludingTrashed($task);
 
-        return $lead instanceof Lead && $user->can('update', $lead);
+        if (! $lead instanceof Lead || $lead->trashed()) {
+            return false;
+        }
+
+        return $user->can('update', $lead);
+    }
+
+    private function leadIncludingTrashed(Task $task): ?Lead
+    {
+        $lead = $task->lead()->withTrashed()->first();
+
+        return $lead instanceof Lead ? $lead : null;
     }
 }

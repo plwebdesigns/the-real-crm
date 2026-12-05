@@ -462,6 +462,43 @@ class IntakeControllerTest extends TestCase
         Notification::assertNotSentTo($agent, NewLeadAssigned::class);
     }
 
+    public function test_a_repeat_of_a_trashed_lead_does_not_create_or_restore_it(): void
+    {
+        Notification::fake();
+
+        [$endpoint, $secret, $agent] = $this->readyEndpoint();
+        $manager = User::factory()->officeManager()->for($agent->location)->create();
+        $existing = Lead::factory()->recycle($endpoint->office)->create([
+            'email' => 'ada@example.com',
+            'first_name' => 'Ada',
+            'last_name' => 'Lovelace',
+        ]);
+        $existing->agents()->attach($agent);
+        $existing->delete();
+
+        $this->postIntake($endpoint, $secret, [
+            'first_name' => 'Ada',
+            'last_name' => 'Lovelace',
+            'email' => 'ada@example.com',
+            'message' => 'Calling again.',
+        ])->assertAccepted()
+            ->assertJsonPath('duplicate', true)
+            ->assertJsonPath('lead_id', $existing->id);
+
+        $this->assertSame(0, Lead::query()->count());
+        $this->assertSame(1, Lead::withTrashed()->count());
+        $this->assertNotNull(Lead::withTrashed()->find($existing->id)?->deleted_at);
+        $this->assertSame(0, $existing->tasks()->count());
+        $this->assertSame(
+            "Repeat inquiry via Website\n\nCalling again.",
+            $existing->activities()->first()?->body,
+        );
+        Notification::assertSentTo($manager, NewLeadAssigned::class, function (NewLeadAssigned $notification) use ($manager): bool {
+            return str_starts_with($notification->toDatabase($manager)['title'], 'Deleted lead sent another inquiry:');
+        });
+        Notification::assertNotSentTo($agent, NewLeadAssigned::class);
+    }
+
     /**
      * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>

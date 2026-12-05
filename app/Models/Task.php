@@ -191,10 +191,6 @@ class Task extends Model
     #[Scope]
     protected function visibleTo(Builder $query, User $user): Builder
     {
-        if ($user->seesAllOffices()) {
-            return $query;
-        }
-
         return $query->whereHas(
             'lead',
             fn (Builder $lead): Builder => $lead->visibleTo($user),
@@ -235,6 +231,7 @@ class Task extends Model
     protected function dueForReminder(Builder $query): Builder
     {
         return $query
+            ->whereHas('lead')
             ->open()
             ->whereNotNull($query->qualifyColumn('user_id'))
             ->where($query->qualifyColumn('due_at'), '<=', now())

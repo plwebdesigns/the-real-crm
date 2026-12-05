@@ -209,11 +209,16 @@ class TaskTest extends TestCase
         $this->assertTrue($fresh->user->is($replacement));
     }
 
-    public function test_deleting_a_lead_deletes_its_tasks(): void
+    public function test_force_deleting_a_lead_deletes_its_tasks(): void
     {
         $task = Task::factory()->create();
+        $lead = $task->lead;
 
-        $task->lead->delete();
+        $lead->delete();
+
+        $this->assertModelExists($task);
+
+        $lead->forceDelete();
 
         $this->assertModelMissing($task);
     }

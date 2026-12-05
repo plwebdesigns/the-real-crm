@@ -63,6 +63,8 @@ Year-to-date closed sales, volume, net commission, pending pipeline, lead counts
 **Leads**
 Contact plus buyer, seller, rental, or other type, status, source, assigned agents, and property preferences. Tabs: All / Working / Lost / Closed. **Create related lead** copies the person and flips buyer and seller (rental and other stay the same) so one client can be two opportunities, one sale each. Leads keep an activity log and uploaded documents.
 
+Office managers, brokers, and super admins can move a lead to the trash and restore it. Agents cannot delete a lead, and a trashed lead disappears from their lists, search, the board, and direct links. The sale, tasks, activities, documents, and action-plan enrollment stay on the row. While the lead is trashed they drop out of dashboards, analytics, the board, search, and task lists, and an open task cannot be completed. Restore puts that same record back. A broker or super admin can permanently delete a trashed lead that has no sale. A lead that still has a sale cannot be permanently deleted. A repeat intake of a trashed person does not create a second lead and does not restore the old one. It logs the inquiry and tells that office's managers.
+
 **Sales**
 One sale per lead. Price and commission percent calculate gross commission, then a **$250 fixed brokerage fee** (`BROKERAGE_FEE` and `BROKERAGE_FEE_TYPE`, fixed or percent), then agent splits that must total 100%. Closed sales require a close date. Sales can hold documents.
 

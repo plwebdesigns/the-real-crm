@@ -35,15 +35,26 @@ class LeadActivityPolicy
 
     private function canViewLead(User $user, LeadActivity $leadActivity): bool
     {
-        $lead = $leadActivity->lead;
+        $lead = $this->leadIncludingTrashed($leadActivity);
 
         return $lead instanceof Lead && $user->can('view', $lead);
     }
 
     private function canUpdateLead(User $user, LeadActivity $leadActivity): bool
     {
-        $lead = $leadActivity->lead;
+        $lead = $this->leadIncludingTrashed($leadActivity);
 
-        return $lead instanceof Lead && $user->can('update', $lead);
+        if (! $lead instanceof Lead || $lead->trashed()) {
+            return false;
+        }
+
+        return $user->can('update', $lead);
+    }
+
+    private function leadIncludingTrashed(LeadActivity $leadActivity): ?Lead
+    {
+        $lead = $leadActivity->lead()->withTrashed()->first();
+
+        return $lead instanceof Lead ? $lead : null;
     }
 }
