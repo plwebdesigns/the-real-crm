@@ -13,7 +13,11 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Mailgun posts the inbound route without a session token. The
+        // controller checks Mailgun's HMAC instead.
+        $middleware->validateCsrfTokens(except: [
+            'webhooks/mailgun/inbound',
+        ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
         $exceptions->shouldRenderJsonWhen(

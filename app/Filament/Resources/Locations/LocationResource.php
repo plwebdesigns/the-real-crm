@@ -9,6 +9,7 @@ use App\Models\User;
 use BackedEnum;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\EditAction;
+use Filament\Forms\Components\Textarea;
 use Filament\Forms\Components\TextInput;
 use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
@@ -49,6 +50,11 @@ class LocationResource extends Resource
                 Toggle::make('agents_see_own_leads_only')
                     ->label('Agents see only their own leads')
                     ->helperText('Agents in this office then see, edit, and log activity only on leads assigned to them. Office managers, brokers, and super admins still see the whole office.'),
+                Textarea::make('address')
+                    ->label('Mailing address')
+                    ->rows(3)
+                    ->maxLength(1000)
+                    ->helperText('Printed in the footer of emails sent to leads from this office.'),
             ]);
     }
 

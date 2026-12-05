@@ -6,6 +6,7 @@ use App\Enums\SaleType;
 use App\Support\ActionPlanEnroller;
 use Carbon\CarbonInterface;
 use Database\Factories\LeadFactory;
+use Filament\Facades\Filament;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
 use Illuminate\Database\Eloquent\Attributes\Scope;
 use Illuminate\Database\Eloquent\Builder;
@@ -16,8 +17,11 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
+use Illuminate\Database\UniqueConstraintViolationException;
+use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
+use RuntimeException;
 
 #[Fillable([
     'first_name',
@@ -54,6 +58,7 @@ class Lead extends Model
             'garage' => 'boolean',
             'pool' => 'boolean',
             'assigned_at' => 'datetime',
+            'email_opt_out_at' => 'datetime',
         ];
     }
 
@@ -459,6 +464,46 @@ class Lead extends Model
                 ->orderByDesc('id')
                 ->limit(1),
             $direction,
+        );
+    }
+
+    /**
+     * Reserve the token used in this lead's Reply-To address.
+     *
+     * Existing leads receive one the first time someone emails them. Saving
+     * quietly keeps that bookkeeping off the lead-updated hooks.
+     */
+    public function ensureReplyToken(): string
+    {
+        if (is_string($this->reply_token) && $this->reply_token !== '') {
+            return $this->reply_token;
+        }
+
+        for ($attempt = 0; $attempt < 5; $attempt++) {
+            try {
+                $this->forceFill([
+                    'reply_token' => Str::lower(Str::random(32)),
+                ])->saveQuietly();
+
+                return (string) $this->reply_token;
+            } catch (UniqueConstraintViolationException) {
+                $this->reply_token = null;
+            }
+        }
+
+        throw new RuntimeException('A reply address could not be reserved for this lead.');
+    }
+
+    public function replyToAddress(): string
+    {
+        return 'lead-'.$this->reply_token.'@'.config('services.mailgun.inbound_domain');
+    }
+
+    public function unsubscribeUrl(): string
+    {
+        return URL::signedRoute(
+            Filament::getDefaultPanel()->generateRouteName('leads.email.unsubscribe'),
+            ['lead' => $this->getKey()],
         );
     }
 }

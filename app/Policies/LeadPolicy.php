@@ -112,6 +112,18 @@ class LeadPolicy
         return false;
     }
 
+    /**
+     * Same visibility as update, including the office's own-leads switch.
+     * A trashed lead stays closed to email. Brokers are not read-only, so
+     * they can send anywhere they can see the lead.
+     */
+    public function sendEmail(User $user, Lead $lead): bool
+    {
+        return ! $lead->trashed()
+            && ! $user->isReadOnly()
+            && $this->canSeeLead($user, $lead);
+    }
+
     private function importLocation(mixed $office): ?Location
     {
         if ($office instanceof Location) {
