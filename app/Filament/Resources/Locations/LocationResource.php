@@ -10,9 +10,11 @@ use BackedEnum;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\TextInput;
+use Filament\Forms\Components\Toggle;
 use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Columns\IconColumn;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Table;
 use UnitEnum;
@@ -44,6 +46,9 @@ class LocationResource extends Resource
                     ->required()
                     ->maxLength(255)
                     ->unique(ignoreRecord: true),
+                Toggle::make('agents_see_own_leads_only')
+                    ->label('Agents see only their own leads')
+                    ->helperText('Agents in this office then see, edit, and log activity only on leads assigned to them. Office managers, brokers, and super admins still see the whole office.'),
             ]);
     }
 
@@ -55,6 +60,9 @@ class LocationResource extends Resource
                 TextColumn::make('name')
                     ->searchable()
                     ->sortable(),
+                IconColumn::make('agents_see_own_leads_only')
+                    ->label('Own leads only')
+                    ->boolean(),
             ])
             ->defaultSort('name')
             ->recordActions([

@@ -358,6 +358,42 @@ class ActionPlanEnrollmentTest extends TestCase
         $this->assertSame(1, $lead->actionPlanEnrollments()->count());
     }
 
+    public function test_agent_cannot_enroll_a_teammates_lead_when_the_office_limits_leads(): void
+    {
+        $location = Location::factory()->agentsSeeOwnLeadsOnly()->create();
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $lead = Lead::factory()->recycle($location)->create();
+        $lead->agents()->attach($teammate);
+        $plan = $this->manualPlan($location);
+
+        $this->assertFalse($agent->can('update', $lead));
+
+        Livewire::actingAs($agent)
+            ->test(ListLeads::class)
+            ->assertCanNotSeeTableRecords([$lead]);
+
+        $this->assertSame(0, $lead->actionPlanEnrollments()->count());
+        $this->assertNotNull($plan->id);
+    }
+
+    public function test_office_manager_can_enroll_an_unassigned_lead_when_agents_are_limited(): void
+    {
+        $location = Location::factory()->agentsSeeOwnLeadsOnly()->create();
+        $manager = User::factory()->officeManager()->for($location)->create();
+        $lead = Lead::factory()->recycle($location)->create();
+        $plan = $this->manualPlan($location);
+
+        Livewire::actingAs($manager)
+            ->test(ListLeads::class)
+            ->callTableAction('enrollInPlan', $lead, data: [
+                'action_plan_id' => $plan->id,
+            ])
+            ->assertHasNoTableActionErrors();
+
+        $this->assertSame(1, $lead->actionPlanEnrollments()->count());
+    }
+
     public function test_an_office_manager_can_enroll_a_lead_in_their_office(): void
     {
         $location = Location::factory()->create();

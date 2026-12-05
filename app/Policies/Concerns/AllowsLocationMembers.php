@@ -29,9 +29,9 @@ trait AllowsLocationMembers
     }
 
     /**
-     * Agents may create, view, and update a lead or sale in their office.
-     * Only an office manager or a super admin may delete one. A broker is
-     * read-only. Assignment-only lead visibility is a later phase.
+     * Agents may create a lead or sale. Delete stays with someone who can
+     * administer the office. Lead view and update add the office's
+     * assigned-only rule in LeadPolicy. Sales stay assigned-only for agents.
      */
     public function delete(User $user, Lead|Sale $model): bool
     {

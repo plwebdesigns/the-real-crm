@@ -423,6 +423,32 @@ class LeadResourceTest extends TestCase
             ->assertDontSee('Hidden Office Agent');
     }
 
+    public function test_agent_cannot_prefill_a_teammates_lead_when_the_office_limits_leads(): void
+    {
+        $location = Location::factory()->agentsSeeOwnLeadsOnly()->create();
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $source = LeadSource::factory()->create();
+        $lead = Lead::factory()->recycle($location)->create([
+            'first_name' => 'Nalani',
+            'last_name' => 'Voss',
+            'email' => 'nalani.voss@example.com',
+            'phone' => '555-0199',
+            'type' => SaleType::Seller,
+            'lead_source_id' => $source->id,
+        ]);
+        $lead->agents()->attach($teammate);
+
+        Livewire::actingAs($agent)
+            ->test(CreateLead::class, ['related' => $lead->id])
+            ->assertFormSet([
+                'first_name' => null,
+                'last_name' => null,
+                'email' => null,
+            ])
+            ->assertDontSee('nalani.voss@example.com');
+    }
+
     public function test_unknown_related_lead_opens_a_blank_form(): void
     {
         $agent = User::factory()->create();

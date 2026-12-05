@@ -38,6 +38,7 @@ class TaskResource extends Resource
         }
 
         $dueCount = Task::query()
+            ->visibleTo($user)
             ->assignedTo($user)
             ->open()
             ->where('due_at', '<=', now())

@@ -163,6 +163,42 @@ class LeadBoardTest extends TestCase
             ->assertDontSeeHtml('data-lead-id="'.$otherLead->id.'"');
     }
 
+    public function test_agent_does_not_see_a_teammates_lead_on_the_board_when_the_office_limits_leads(): void
+    {
+        $location = Location::factory()->agentsSeeOwnLeadsOnly()->create();
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $status = LeadStatus::factory()->create(['name' => 'New', 'slug' => 'new']);
+        $contacted = LeadStatus::factory()->create(['name' => 'Contacted', 'slug' => 'contacted']);
+        $mine = Lead::factory()->recycle($location)->create([
+            'first_name' => 'Local',
+            'last_name' => 'Lead',
+            'lead_status_id' => $status->id,
+        ]);
+        $mine->agents()->attach($agent);
+        $theirs = Lead::factory()->recycle($location)->create([
+            'first_name' => 'Hidden',
+            'last_name' => 'Teammate',
+            'lead_status_id' => $status->id,
+        ]);
+        $theirs->agents()->attach($teammate);
+
+        Livewire::actingAs($agent)
+            ->test(LeadBoard::class)
+            ->assertSee('Local Lead')
+            ->assertDontSee('Hidden Teammate');
+
+        try {
+            Livewire::actingAs($agent)
+                ->test(LeadBoard::class)
+                ->call('moveLead', $theirs->id, $contacted->id);
+
+            $this->fail('Expected moving a hidden lead to fail.');
+        } catch (ModelNotFoundException) {
+            $this->assertSame($status->id, $theirs->fresh()->lead_status_id);
+        }
+    }
+
     public function test_moving_another_offices_lead_is_not_found(): void
     {
         $miami = Location::factory()->create();

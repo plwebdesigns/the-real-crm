@@ -371,7 +371,13 @@ class Lead extends Model
             return $query;
         }
 
-        return $query->where('location_id', $user->location_id);
+        $query->where($query->qualifyColumn('location_id'), $user->location_id);
+
+        if ($user->seesOnlyAssignedLeads()) {
+            return $query->assignedTo($user);
+        }
+
+        return $query;
     }
 
     /**

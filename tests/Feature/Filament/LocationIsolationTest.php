@@ -8,6 +8,7 @@ use App\Filament\Resources\Leads\LeadResource;
 use App\Filament\Resources\Leads\Pages\ListLeads;
 use App\Filament\Resources\Sales\Pages\ListSales;
 use App\Filament\Resources\Sales\SaleResource;
+use App\Filament\Resources\Tasks\TaskResource;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Resources\Users\UserResource;
 use App\Filament\Widgets\FirmSalesStatsOverview;
@@ -16,6 +17,7 @@ use App\Models\Lead;
 use App\Models\Location;
 use App\Models\Sale;
 use App\Models\SaleStatus;
+use App\Models\Task;
 use App\Models\User;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
 use Livewire\Livewire;
@@ -34,6 +36,41 @@ class LocationIsolationTest extends TestCase
 
         $this->actingAs($admin)
             ->get(UserResource::getUrl('edit', ['record' => $otherAgent], isAbsolute: false))
+            ->assertNotFound();
+    }
+
+    public function test_agent_cannot_open_a_teammate_or_unassigned_lead_when_the_office_limits_leads(): void
+    {
+        $location = Location::factory()->agentsSeeOwnLeadsOnly()->create();
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $mine = Lead::factory()->recycle($location)->create();
+        $mine->agents()->attach($agent);
+        $theirs = Lead::factory()->recycle($location)->create();
+        $theirs->agents()->attach($teammate);
+        $unassigned = Lead::factory()->recycle($location)->create();
+
+        $this->actingAs($agent)
+            ->get(LeadResource::getUrl('edit', ['record' => $mine], isAbsolute: false))
+            ->assertOk();
+
+        $this->actingAs($agent)
+            ->get(LeadResource::getUrl('edit', ['record' => $theirs], isAbsolute: false))
+            ->assertNotFound();
+
+        $this->actingAs($agent)
+            ->get(LeadResource::getUrl('edit', ['record' => $unassigned], isAbsolute: false))
+            ->assertNotFound();
+
+        $theirTask = Task::factory()->for($theirs)->for($teammate)->create();
+
+        Livewire::actingAs($agent)
+            ->test(ListLeads::class)
+            ->assertCanSeeTableRecords([$mine])
+            ->assertCanNotSeeTableRecords([$theirs, $unassigned]);
+
+        $this->actingAs($agent)
+            ->get(TaskResource::getUrl('edit', ['record' => $theirTask], isAbsolute: false))
             ->assertNotFound();
     }
 

@@ -96,4 +96,44 @@ class LeadPolicyTest extends TestCase
         $this->assertTrue($broker->can('delete', $record));
         $this->assertTrue($broker->can('deleteAny', $model));
     }
+
+    #[DataProvider('locationOwnedModels')]
+    public function test_agent_sees_only_assigned_leads_when_the_office_requires_it(string $model): void
+    {
+        $location = Location::factory()->agentsSeeOwnLeadsOnly()->create();
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $mine = $model::factory()->recycle($location)->create();
+        $mine->agents()->attach($agent);
+        $theirs = $model::factory()->recycle($location)->create();
+        $theirs->agents()->attach($teammate);
+        $unassigned = $model::factory()->recycle($location)->create();
+
+        $this->assertTrue($agent->can('create', $model));
+        $this->assertTrue($agent->can('view', $mine));
+        $this->assertTrue($agent->can('update', $mine));
+        $this->assertFalse($agent->can('delete', $mine));
+        $this->assertFalse($agent->can('view', $theirs));
+        $this->assertFalse($agent->can('update', $theirs));
+        $this->assertFalse($agent->can('view', $unassigned));
+        $this->assertFalse($agent->can('update', $unassigned));
+    }
+
+    #[DataProvider('locationOwnedModels')]
+    public function test_managers_still_see_unassigned_leads_when_agents_are_limited(string $model): void
+    {
+        $location = Location::factory()->agentsSeeOwnLeadsOnly()->create();
+        $manager = User::factory()->officeManager()->for($location)->create();
+        $broker = User::factory()->broker()->create();
+        $superAdmin = User::factory()->superAdmin()->create();
+        $unassigned = $model::factory()->recycle($location)->create();
+
+        $this->assertTrue($manager->can('view', $unassigned));
+        $this->assertTrue($manager->can('update', $unassigned));
+        $this->assertTrue($manager->can('delete', $unassigned));
+        $this->assertTrue($broker->can('view', $unassigned));
+        $this->assertTrue($broker->can('update', $unassigned));
+        $this->assertTrue($superAdmin->can('view', $unassigned));
+        $this->assertTrue($superAdmin->can('update', $unassigned));
+    }
 }

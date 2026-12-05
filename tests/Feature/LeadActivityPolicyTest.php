@@ -61,4 +61,35 @@ class LeadActivityPolicyTest extends TestCase
         $this->assertTrue($broker->can('update', $activity));
         $this->assertTrue($broker->can('delete', $activity));
     }
+
+    public function test_agent_activities_follow_the_lead_when_the_office_limits_leads(): void
+    {
+        $location = Location::factory()->agentsSeeOwnLeadsOnly()->create();
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $mine = Lead::factory()->recycle($location)->create();
+        $mine->agents()->attach($agent);
+        $theirs = Lead::factory()->recycle($location)->create();
+        $theirs->agents()->attach($teammate);
+        $myActivity = LeadActivity::factory()->for($mine)->create();
+        $theirActivity = LeadActivity::factory()->for($theirs)->create();
+
+        $this->assertTrue($agent->can('view', $myActivity));
+        $this->assertTrue($agent->can('update', $myActivity));
+        $this->assertFalse($agent->can('view', $theirActivity));
+        $this->assertFalse($agent->can('delete', $theirActivity));
+    }
+
+    public function test_agent_sees_a_teammates_activity_when_the_office_shares_leads(): void
+    {
+        $location = Location::factory()->create(['agents_see_own_leads_only' => false]);
+        $agent = User::factory()->for($location)->create();
+        $teammate = User::factory()->for($location)->create();
+        $theirs = Lead::factory()->recycle($location)->create();
+        $theirs->agents()->attach($teammate);
+        $activity = LeadActivity::factory()->for($theirs)->create();
+
+        $this->assertTrue($agent->can('view', $activity));
+        $this->assertTrue($agent->can('update', $activity));
+    }
 }

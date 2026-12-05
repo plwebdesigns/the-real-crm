@@ -50,6 +50,20 @@ class SpeedToLeadTest extends TestCase
         $this->assertSame(3, $this->summaryForAgent($admin, $agent)->touchedCount);
     }
 
+    public function test_summary_still_includes_a_teammates_lead_when_agents_see_only_their_own(): void
+    {
+        $this->travelTo('2026-09-14 12:00:00');
+
+        [$location, $admin, $agent, $source] = $this->office();
+        $location->update(['agents_see_own_leads_only' => true]);
+        $teammate = User::factory()->for($location)->create();
+        $lead = $this->assignedLead($location, $source, $teammate, '2026-09-14 10:00:00');
+        $this->activity($lead, $teammate, '2026-09-14 10:12:00', 'Called the lead');
+
+        $this->assertSame(1, $this->summaryFor($admin)->touchedCount);
+        $this->assertSame(0, $this->summaryFor($agent)->touchedCount);
+    }
+
     public function test_partial_minutes_are_truncated(): void
     {
         $this->travelTo('2026-09-14 12:00:00');

@@ -8,11 +8,28 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name'])]
+#[Fillable(['name', 'agents_see_own_leads_only'])]
 class Location extends Model
 {
     /** @use HasFactory<LocationFactory> */
     use HasFactory;
+
+    /**
+     * @var array<string, mixed>
+     */
+    protected $attributes = [
+        'agents_see_own_leads_only' => false,
+    ];
+
+    /**
+     * @return array<string, string>
+     */
+    protected function casts(): array
+    {
+        return [
+            'agents_see_own_leads_only' => 'boolean',
+        ];
+    }
 
     /**
      * @return HasMany<User, $this>

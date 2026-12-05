@@ -165,6 +165,19 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
         return $this->role instanceof UserRole && $this->role->seesAllOffices();
     }
 
+    /**
+     * Agents in an office that limited the shared pipeline. Office managers,
+     * brokers, and super admins always see the whole office or firm.
+     */
+    public function seesOnlyAssignedLeads(): bool
+    {
+        if (! $this->isAgent()) {
+            return false;
+        }
+
+        return (bool) $this->location?->agents_see_own_leads_only;
+    }
+
     public function isReadOnly(): bool
     {
         return $this->role instanceof UserRole && $this->role->isReadOnly();
