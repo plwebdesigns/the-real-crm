@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Enums\MilestoneStatus;
 use App\Enums\TaskType;
 use Carbon\CarbonInterface;
 use Database\Factories\TaskFactory;
@@ -17,6 +18,7 @@ use Illuminate\Validation\ValidationException;
 #[Fillable([
     'lead_id',
     'sale_id',
+    'sale_milestone_id',
     'user_id',
     'action_plan_enrollment_id',
     'action_plan_step_id',
@@ -37,6 +39,23 @@ class Task extends Model
      * not replace that choice while the task is being created.
      */
     public bool $assigningFromPlan = false;
+
+    /**
+     * Milestone sync chooses the sale's agent. The signed-in user must not
+     * replace that assignee.
+     */
+    public bool $keepAssignee = false;
+
+    /**
+     * Set while a milestone is completing this task, so the task does not
+     * write the milestone status a second time.
+     */
+    public bool $syncingFromMilestone = false;
+
+    /**
+     * The milestone sync is the only caller allowed to remove a deadline task.
+     */
+    private static bool $deletingFromMilestone = false;
 
     /**
      * @var array<string, mixed>
@@ -61,8 +80,16 @@ class Task extends Model
 
     protected static function booted(): void
     {
+        static::deleting(function (Task $task): bool {
+            if (self::$deletingFromMilestone) {
+                return true;
+            }
+
+            return $task->type !== TaskType::Milestone || $task->sale_milestone_id === null;
+        });
+
         static::saving(function (Task $task): void {
-            if (! $task->assigningFromPlan) {
+            if (! $task->assigningFromPlan && ! $task->keepAssignee) {
                 $task->assignToAuthenticatedUser();
             }
 
@@ -79,6 +106,25 @@ class Task extends Model
         return $this->completed_at === null;
     }
 
+    /**
+     * Remove a deadline task because its milestone no longer has a due date.
+     * A person using the task list cannot take this path.
+     */
+    public function deleteFromMilestone(): bool
+    {
+        if ($this->type !== TaskType::Milestone || $this->sale_milestone_id === null) {
+            return false;
+        }
+
+        self::$deletingFromMilestone = true;
+
+        try {
+            return (bool) $this->delete();
+        } finally {
+            self::$deletingFromMilestone = false;
+        }
+    }
+
     public function complete(User $completedBy): ?LeadActivity
     {
         return DB::transaction(function () use ($completedBy): ?LeadActivity {
@@ -88,8 +134,14 @@ class Task extends Model
                 return null;
             }
 
+            $task->syncingFromMilestone = $this->syncingFromMilestone;
+            $task->keepAssignee = true;
             $task->completed_at = now();
             $task->save();
+
+            if (! $task->syncingFromMilestone) {
+                $task->completeLinkedMilestone($completedBy);
+            }
 
             $activity = $task->lead()->firstOrFail()->activities()->create([
                 'user_id' => $completedBy->id,
@@ -128,6 +180,14 @@ class Task extends Model
     public function sale(): BelongsTo
     {
         return $this->belongsTo(Sale::class);
+    }
+
+    /**
+     * @return BelongsTo<SaleMilestone, $this>
+     */
+    public function saleMilestone(): BelongsTo
+    {
+        return $this->belongsTo(SaleMilestone::class, 'sale_milestone_id');
     }
 
     /**
@@ -238,7 +298,30 @@ class Task extends Model
             ->where(function (Builder $query): void {
                 $query->whereNull($query->qualifyColumn('reminder_sent_at'))
                     ->orWhereColumn('reminder_sent_at', '<', 'due_at');
+            })
+            ->where(function (Builder $query): void {
+                $query->where($query->qualifyColumn('type'), '!=', TaskType::Milestone->value)
+                    ->orWhereNull($query->qualifyColumn('sale_id'))
+                    ->orWhereHas(
+                        'sale',
+                        fn (Builder $sale): Builder => $sale->pending(),
+                    );
             });
+    }
+
+    private function completeLinkedMilestone(User $completedBy): void
+    {
+        $milestone = $this->saleMilestone()->first();
+
+        if (! $milestone instanceof SaleMilestone || ! $milestone->isOpen()) {
+            return;
+        }
+
+        $milestone->syncingFromTask = true;
+        $milestone->status = MilestoneStatus::Completed;
+        $milestone->completed_at = now();
+        $milestone->completed_by = $completedBy->id;
+        $milestone->save();
     }
 
     private function assignToAuthenticatedUser(): void

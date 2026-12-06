@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\SaleMilestoneScheduler;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\Pivot;
 
@@ -38,6 +39,25 @@ class SaleUser extends Pivot
                 $assignment->commission_percent,
             );
         });
+
+        static::saved(function (SaleUser $assignment): void {
+            self::syncDeadlineTasks($assignment);
+        });
+
+        static::deleted(function (SaleUser $assignment): void {
+            self::syncDeadlineTasks($assignment);
+        });
+    }
+
+    private static function syncDeadlineTasks(SaleUser $assignment): void
+    {
+        $sale = $assignment->sale;
+
+        if (! $sale instanceof Sale) {
+            return;
+        }
+
+        app(SaleMilestoneScheduler::class)->syncTasks($sale);
     }
 
     public static function netCommissionFor(mixed $grossCommission, mixed $percent): string

@@ -2,6 +2,7 @@
 
 namespace App\Filament\Widgets;
 
+use App\Enums\TaskType;
 use App\Filament\Resources\Tasks\TaskResource;
 use App\Filament\TruncatedTextColumn;
 use App\Models\Task;
@@ -33,7 +34,7 @@ class MyTasksTable extends TableWidget
             ->columns([
                 TextColumn::make('due_at')
                     ->label('Due')
-                    ->dateTime()
+                    ->dateTime(fn (Task $record): string => $record->type === TaskType::Milestone ? 'M j, Y' : 'M j, Y H:i:s')
                     ->sortable()
                     ->color(fn (Task $record): ?string => $record->due_at->lte(now()) ? 'danger' : null),
                 TextColumn::make('type')

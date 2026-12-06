@@ -3,7 +3,9 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Widgets\AssignedLeadsTable;
+use App\Filament\Widgets\MilestonesDueTable;
 use App\Filament\Widgets\MyTasksTable;
+use App\Filament\Widgets\UpcomingShowingsTable;
 use App\Models\User;
 use BackedEnum;
 use Filament\Pages\Dashboard;
@@ -44,30 +46,14 @@ class Today extends Dashboard
     public function getWidgets(): array
     {
         return [
+            MilestonesDueTable::class,
             MyTasksTable::make([
                 'dueThroughToday' => true,
             ]),
+            UpcomingShowingsTable::class,
             AssignedLeadsTable::make([
                 'onlyStale' => true,
             ]),
-            ...$this->upcomingShowingsWidgets(),
         ];
-    }
-
-    /**
-     * Showings calendar is not in the app yet. When that feature lands and
-     * registers an UpcomingShowingsTable widget, Today will surface it.
-     *
-     * @return array<class-string<Widget> | WidgetConfiguration>
-     */
-    private function upcomingShowingsWidgets(): array
-    {
-        $widget = 'App\\Filament\\Widgets\\UpcomingShowingsTable';
-
-        if (! class_exists($widget)) {
-            return [];
-        }
-
-        return [$widget];
     }
 }

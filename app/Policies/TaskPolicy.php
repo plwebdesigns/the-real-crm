@@ -2,6 +2,7 @@
 
 namespace App\Policies;
 
+use App\Enums\TaskType;
 use App\Models\Lead;
 use App\Models\Task;
 use App\Models\User;
@@ -30,6 +31,10 @@ class TaskPolicy
 
     public function delete(User $user, Task $task): bool
     {
+        if ($task->type === TaskType::Milestone) {
+            return false;
+        }
+
         return $this->canUpdateLead($user, $task);
     }
 
