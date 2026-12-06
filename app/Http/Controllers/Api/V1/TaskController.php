@@ -10,6 +10,7 @@ use App\Http\Requests\Api\V1\UpdateTaskRequest;
 use App\Http\Resources\V1\TaskResource;
 use App\Models\Lead;
 use App\Models\Task;
+use App\Models\User;
 use App\Support\Api\ApiRecords;
 use Dedoc\Scramble\Attributes\Group;
 use Dedoc\Scramble\Attributes\HeaderParameter;
@@ -65,11 +66,15 @@ class TaskController extends Controller
         $model = $this->writableLead($request, $lead);
         $this->assertLeadMatches($request, $model);
 
+        $actor = $this->context($request)->user;
+        $requestedAssignee = $request->exists('user_id') ? $request->validated('user_id') : null;
+        $this->rejectDeactivatedAssignee($actor, $requestedAssignee);
+
         $task = new Task;
         $task->fill([
             'lead_id' => $model->id,
             'sale_id' => $request->validated('sale_id'),
-            'user_id' => $request->exists('user_id') ? $request->validated('user_id') : null,
+            'user_id' => $requestedAssignee,
             'type' => $request->validated('type'),
             'due_at' => $request->validated('due_at'),
             'notes' => $request->validated('notes'),
@@ -90,15 +95,35 @@ class TaskController extends Controller
     }
 
     /**
-     * Update a task. The model keeps the assignee unless the task still needs one.
+     * Update a task. An office manager, broker, or super admin may reassign it.
+     * The assignee must be active and able to work that lead's office.
      */
     public function update(UpdateTaskRequest $request, int $task): JsonResponse
     {
         $model = $this->writableTask($request, $task);
-        $model->fill($request->safe()->only(['sale_id', 'user_id', 'type', 'due_at', 'notes']));
+        $actor = $this->context($request)->user;
+
+        if ($request->exists('user_id')) {
+            $requested = $request->validated('user_id');
+
+            if (! is_numeric($requested)) {
+                throw ValidationException::withMessages([
+                    'user_id' => 'An assignee is required.',
+                ]);
+            }
+
+            $requestedId = (int) $requested;
+
+            if ($requestedId !== (int) $model->user_id) {
+                $model->user_id = $this->reassignedUserId($actor, $model, $requestedId);
+                $model->keepAssignee = true;
+            }
+        }
+
+        $model->fill($request->safe()->only(['sale_id', 'type', 'due_at', 'notes']));
         $model->save();
 
-        return TaskResource::make($model->load('user'))->response();
+        return TaskResource::make($model->fresh()?->load('user') ?? $model->load('user'))->response();
     }
 
     /**
@@ -219,6 +244,53 @@ class TaskController extends Controller
         }
 
         return $model;
+    }
+
+    /**
+     * The assignee the task would actually save. Agents keep themselves.
+     */
+    private function rejectDeactivatedAssignee(User $actor, mixed $requestedId): void
+    {
+        $assignee = User::query()->find(Task::assigneeIdFor($actor, $requestedId));
+
+        if (! $assignee instanceof User || $assignee->isDeactivated()) {
+            throw ValidationException::withMessages([
+                'user_id' => 'The selected assignee is invalid.',
+            ]);
+        }
+    }
+
+    /**
+     * Same assignee rules as the task form: an administrator may choose an
+     * active person who can already reach the lead's office.
+     */
+    private function reassignedUserId(User $actor, Task $task, int $requestedId): int
+    {
+        if (! $actor->canAdminister()) {
+            throw ValidationException::withMessages([
+                'user_id' => 'You cannot change the assignee.',
+            ]);
+        }
+
+        $assignee = User::query()->find($requestedId);
+
+        if (! $assignee instanceof User
+            || $assignee->isDeactivated()
+            || ! User::query()->visibleTo($actor)->whereKey($assignee->id)->exists()) {
+            throw ValidationException::withMessages([
+                'user_id' => 'The selected assignee is invalid.',
+            ]);
+        }
+
+        $locationId = $task->lead()->withTrashed()->value('location_id');
+
+        if (! $assignee->canAccessLocation($locationId === null ? null : (int) $locationId)) {
+            throw ValidationException::withMessages([
+                'user_id' => "The assignee must be able to access the lead's office.",
+            ]);
+        }
+
+        return $assignee->id;
     }
 
     private function assertLeadMatches(StoreTaskRequest $request, Lead $lead): void

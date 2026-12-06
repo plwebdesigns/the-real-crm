@@ -274,9 +274,16 @@ class LeadController extends Controller
         }
 
         if (in_array('sale', $includes, true)) {
-            $with[] = 'sale.status';
-            $with[] = 'sale.location';
-            $with[] = 'sale.agents';
+            $context = $this->context($request);
+            $with['sale'] = function ($sale) use ($context): void {
+                $sale->visibleTo($context->user);
+
+                if ($context->pinnedLocationId !== null) {
+                    $sale->where('location_id', $context->pinnedLocationId);
+                }
+
+                $sale->with(['status', 'location', 'agents']);
+            };
         }
 
         return $with;

@@ -18,13 +18,16 @@ class IdempotencyTest extends TestCase
         $office = Location::factory()->create();
         $manager = User::factory()->officeManager()->for($office)->create();
         $body = $this->leadBody($office, ['email' => 'ada@example.com']);
+        $token = $manager->createToken('idem', ['*'])->plainTextToken;
 
-        $first = $this->api($manager)
+        $this->app['auth']->forgetGuards();
+        $first = $this->withToken($token)
             ->withHeader('Idempotency-Key', 'lead-ada')
             ->postJson('/api/v1/leads', $body)
             ->assertCreated();
 
-        $second = $this->api($manager)
+        $this->app['auth']->forgetGuards();
+        $second = $this->withToken($token)
             ->withHeader('Idempotency-Key', 'lead-ada')
             ->postJson('/api/v1/leads', $body)
             ->assertCreated();
@@ -38,13 +41,16 @@ class IdempotencyTest extends TestCase
         $office = Location::factory()->create();
         $manager = User::factory()->officeManager()->for($office)->create();
         $body = $this->leadBody($office, ['email' => 'ada@example.com']);
+        $token = $manager->createToken('idem', ['*'])->plainTextToken;
 
-        $this->api($manager)
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)
             ->withHeader('Idempotency-Key', 'lead-ada')
             ->postJson('/api/v1/leads', $body)
             ->assertCreated();
 
-        $this->api($manager)
+        $this->app['auth']->forgetGuards();
+        $this->withToken($token)
             ->withHeader('Idempotency-Key', 'lead-ada')
             ->postJson('/api/v1/leads', [...$body, 'first_name' => 'Grace'])
             ->assertStatus(409)

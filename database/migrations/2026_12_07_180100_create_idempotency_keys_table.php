@@ -14,6 +14,7 @@ return new class extends Migration
         Schema::create('idempotency_keys', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
+            $table->foreignId('personal_access_token_id')->constrained()->cascadeOnDelete();
             $table->string('idempotency_key', 255);
             $table->string('path', 255);
             $table->char('request_hash', 64);
@@ -21,7 +22,7 @@ return new class extends Migration
             $table->longText('response_body')->nullable();
             $table->timestamps();
 
-            $table->unique(['user_id', 'path', 'idempotency_key']);
+            $table->unique(['personal_access_token_id', 'path', 'idempotency_key']);
             $table->index('created_at');
         });
     }

@@ -16,12 +16,15 @@ class UserResource extends JsonResource
      */
     public function toArray(Request $request): array
     {
+        $viewer = $request->user();
+        $canSeeDetails = $viewer instanceof User && $viewer->can('viewAny', User::class);
+
         return [
             'id' => $this->id,
             'name' => $this->name,
-            'email' => $this->email,
-            'role' => $this->role?->value,
-            'location_id' => $this->location_id,
+            'email' => $this->when($canSeeDetails, $this->email),
+            'role' => $this->when($canSeeDetails, $this->role?->value),
+            'location_id' => $this->when($canSeeDetails, $this->location_id),
         ];
     }
 }

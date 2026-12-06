@@ -16,6 +16,7 @@ class IdempotencyKey extends Model
      */
     protected $fillable = [
         'user_id',
+        'personal_access_token_id',
         'idempotency_key',
         'path',
         'request_hash',
@@ -39,6 +40,14 @@ class IdempotencyKey extends Model
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);
+    }
+
+    /**
+     * @return BelongsTo<PersonalAccessToken, $this>
+     */
+    public function token(): BelongsTo
+    {
+        return $this->belongsTo(PersonalAccessToken::class, 'personal_access_token_id');
     }
 
     /**

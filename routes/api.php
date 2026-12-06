@@ -18,7 +18,7 @@ Route::post('/intake/{endpoint}', IntakeController::class)
 
 Route::prefix('v1')
     ->name('api.v1.')
-    ->middleware(['auth:sanctum', EnsureApiUserIsActive::class, 'throttle:api-v1', HonorIdempotencyKey::class])
+    ->middleware(['auth:sanctum', EnsureApiUserIsActive::class, 'throttle:api-v1'])
     ->group(function (): void {
         Route::get('/me', MeController::class)->name('me');
 
@@ -27,7 +27,7 @@ Route::prefix('v1')
             Route::get('/leads/{lead}', [LeadController::class, 'show'])->whereNumber('lead')->name('leads.show');
         });
 
-        Route::middleware('abilities:leads:write')->group(function (): void {
+        Route::middleware(['abilities:leads:write', HonorIdempotencyKey::class])->group(function (): void {
             Route::post('/leads', [LeadController::class, 'store'])->name('leads.store');
             Route::patch('/leads/{lead}', [LeadController::class, 'update'])->whereNumber('lead')->name('leads.update');
             Route::delete('/leads/{lead}', [LeadController::class, 'destroy'])->whereNumber('lead')->name('leads.destroy');
@@ -40,7 +40,7 @@ Route::prefix('v1')
             Route::get('/leads/{lead}/tasks', [TaskController::class, 'indexForLead'])->whereNumber('lead')->name('leads.tasks.index');
         });
 
-        Route::middleware('abilities:tasks:write')->group(function (): void {
+        Route::middleware(['abilities:tasks:write', HonorIdempotencyKey::class])->group(function (): void {
             Route::post('/leads/{lead}/tasks', [TaskController::class, 'store'])->whereNumber('lead')->name('leads.tasks.store');
             Route::patch('/tasks/{task}', [TaskController::class, 'update'])->whereNumber('task')->name('tasks.update');
             Route::delete('/tasks/{task}', [TaskController::class, 'destroy'])->whereNumber('task')->name('tasks.destroy');
@@ -53,7 +53,7 @@ Route::prefix('v1')
             Route::get('/activities/{activity}', [ActivityController::class, 'show'])->whereNumber('activity')->name('activities.show');
         });
 
-        Route::middleware('abilities:activities:write')->group(function (): void {
+        Route::middleware(['abilities:activities:write', HonorIdempotencyKey::class])->group(function (): void {
             Route::post('/leads/{lead}/activities', [ActivityController::class, 'store'])->whereNumber('lead')->name('leads.activities.store');
             Route::patch('/activities/{activity}', [ActivityController::class, 'update'])->whereNumber('activity')->name('activities.update');
             Route::delete('/activities/{activity}', [ActivityController::class, 'destroy'])->whereNumber('activity')->name('activities.destroy');

@@ -3,6 +3,7 @@
 namespace App\Http\Middleware;
 
 use App\Models\IdempotencyKey;
+use App\Models\PersonalAccessToken;
 use App\Models\User;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -11,8 +12,10 @@ use Illuminate\Validation\ValidationException;
 use Symfony\Component\HttpFoundation\Response;
 
 /**
- * Replays a POST for the same user, path, and key when the body and query string match.
- * Ability failures and rate limits are not stored, so a later token can still succeed.
+ * Replays a POST for the same token, path, and key when the body and query string match.
+ * Another token owned by the same user does not see the stored response.
+ * Ability failures and rate limits are not stored. The middleware is registered
+ * after the ability check, so a token without that ability never replays a write.
  */
 class HonorIdempotencyKey
 {
@@ -38,14 +41,15 @@ class HonorIdempotencyKey
         }
 
         $user = $request->user();
+        $token = $user?->currentAccessToken();
 
-        if (! $user instanceof User) {
+        if (! $user instanceof User || ! $token instanceof PersonalAccessToken) {
             return $next($request);
         }
 
         $path = $request->path();
         $hash = hash('sha256', $request->getContent().'|'.(string) $request->getQueryString());
-        $existing = $this->findFresh($user->id, $path, $key);
+        $existing = $this->findFresh((int) $token->getKey(), $path, $key);
 
         if ($existing instanceof IdempotencyKey) {
             return $this->replay($existing, $hash);
@@ -54,12 +58,13 @@ class HonorIdempotencyKey
         try {
             $row = IdempotencyKey::query()->create([
                 'user_id' => $user->id,
+                'personal_access_token_id' => $token->getKey(),
                 'idempotency_key' => $key,
                 'path' => $path,
                 'request_hash' => $hash,
             ]);
         } catch (UniqueConstraintViolationException) {
-            $existing = $this->findFresh($user->id, $path, $key);
+            $existing = $this->findFresh((int) $token->getKey(), $path, $key);
 
             if ($existing instanceof IdempotencyKey) {
                 return $this->replay($existing, $hash);
@@ -84,10 +89,10 @@ class HonorIdempotencyKey
         return $response;
     }
 
-    private function findFresh(int $userId, string $path, string $key): ?IdempotencyKey
+    private function findFresh(int $tokenId, string $path, string $key): ?IdempotencyKey
     {
         $row = IdempotencyKey::query()
-            ->where('user_id', $userId)
+            ->where('personal_access_token_id', $tokenId)
             ->where('path', $path)
             ->where('idempotency_key', $key)
             ->first();
