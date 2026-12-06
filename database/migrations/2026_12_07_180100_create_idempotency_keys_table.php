@@ -11,6 +11,15 @@ return new class extends Migration
      */
     public function up(): void
     {
+        // The first production attempt created this table, then MySQL rejected
+        // the 69-character default unique-index name (the limit is 64) and did
+        // not record the migration. That release never went live. The previous
+        // release cannot have written a row: HonorIdempotencyKey is the only
+        // insert, and IdempotencyKey pruning only deletes. Both ship in this
+        // release, so the leftover table is empty and safe to drop. A fresh
+        // database has no table, and dropIfExists is a no-op there.
+        Schema::dropIfExists('idempotency_keys');
+
         Schema::create('idempotency_keys', function (Blueprint $table) {
             $table->id();
             $table->foreignId('user_id')->constrained()->cascadeOnDelete();
@@ -22,7 +31,10 @@ return new class extends Migration
             $table->longText('response_body')->nullable();
             $table->timestamps();
 
-            $table->unique(['personal_access_token_id', 'path', 'idempotency_key']);
+            $table->unique(
+                ['personal_access_token_id', 'path', 'idempotency_key'],
+                'idem_keys_token_path_key_unique',
+            );
             $table->index('created_at');
         });
     }
