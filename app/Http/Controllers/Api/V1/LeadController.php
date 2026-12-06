@@ -269,7 +269,7 @@ class LeadController extends Controller
 
         if (in_array('tasks', $includes, true)) {
             $with['tasks'] = function ($tasks): void {
-                $tasks->with('user')->orderByDesc('id')->limit(20);
+                $tasks->with(['user', 'sale'])->orderByDesc('id')->limit(20);
             };
         }
 

@@ -64,8 +64,12 @@ class LookupController extends Controller
 
         if ($request->filled('q')) {
             $like = '%'.addcslashes($request->string('q')->toString(), '%_\\').'%';
-            $query->where(function (Builder $query) use ($like): void {
-                $query->where('name', 'like', $like)->orWhere('email', 'like', $like);
+            $query->where(function (Builder $query) use ($like, $context): void {
+                $query->where('name', 'like', $like);
+
+                if ($context->user->can('viewAny', User::class)) {
+                    $query->orWhere('email', 'like', $like);
+                }
             });
         }
 

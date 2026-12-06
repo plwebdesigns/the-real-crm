@@ -3,8 +3,13 @@
 namespace App\Http\Middleware;
 
 use App\Models\IdempotencyKey;
+use App\Models\Lead;
+use App\Models\LeadActivity;
 use App\Models\PersonalAccessToken;
+use App\Models\Task;
 use App\Models\User;
+use App\Support\Api\ApiContext;
+use App\Support\Api\ApiRecords;
 use Closure;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\Request;
@@ -19,6 +24,8 @@ use Symfony\Component\HttpFoundation\Response;
  */
 class HonorIdempotencyKey
 {
+    public function __construct(private ApiRecords $records) {}
+
     /**
      * @param  Closure(Request): Response  $next
      */
@@ -52,7 +59,7 @@ class HonorIdempotencyKey
         $existing = $this->findFresh((int) $token->getKey(), $path, $key);
 
         if ($existing instanceof IdempotencyKey) {
-            return $this->replay($existing, $hash);
+            return $this->replay($request, $existing, $hash);
         }
 
         try {
@@ -67,7 +74,7 @@ class HonorIdempotencyKey
             $existing = $this->findFresh((int) $token->getKey(), $path, $key);
 
             if ($existing instanceof IdempotencyKey) {
-                return $this->replay($existing, $hash);
+                return $this->replay($request, $existing, $hash);
             }
 
             return response()->json([
@@ -110,7 +117,7 @@ class HonorIdempotencyKey
         return $row;
     }
 
-    private function replay(IdempotencyKey $row, string $hash): Response
+    private function replay(Request $request, IdempotencyKey $row, string $hash): Response
     {
         if (! hash_equals($row->request_hash, $hash)) {
             return response()->json([
@@ -124,8 +131,52 @@ class HonorIdempotencyKey
             ], 409);
         }
 
+        if (! $this->callerCanStillView($request, $row)) {
+            return response()->json([
+                'message' => 'Not found.',
+            ], 404);
+        }
+
         return response($row->response_body, $row->response_status)
             ->header('Content-Type', 'application/json');
+    }
+
+    /**
+     * A stored 201 is a snapshot. If the caller can no longer open that record, replay is a 404.
+     */
+    private function callerCanStillView(Request $request, IdempotencyKey $row): bool
+    {
+        $payload = json_decode((string) $row->response_body, true);
+        $id = is_array($payload) ? ($payload['data']['id'] ?? null) : null;
+
+        if (! is_numeric($id)) {
+            return true;
+        }
+
+        $context = ApiContext::from($request);
+        $context->user->load('location');
+        $recordId = (int) $id;
+        $path = $row->path;
+
+        if ($path === 'api/v1/leads' || preg_match('#^api/v1/leads/\d+/restore$#', $path) === 1) {
+            $lead = Lead::query()->withTrashed()->find($recordId);
+
+            return $lead instanceof Lead && $this->records->leadIsVisible($context, $lead);
+        }
+
+        if (preg_match('#^api/v1/(leads/\d+/tasks|tasks/\d+/(complete|reopen))$#', $path) === 1) {
+            $task = Task::query()->find($recordId);
+
+            return $task instanceof Task && $this->records->taskIsVisible($context, $task);
+        }
+
+        if (preg_match('#^api/v1/leads/\d+/activities$#', $path) === 1) {
+            $activity = LeadActivity::query()->find($recordId);
+
+            return $activity instanceof LeadActivity && $this->records->activityIsVisible($context, $activity);
+        }
+
+        return true;
     }
 
     private function shouldStore(Response $response): bool

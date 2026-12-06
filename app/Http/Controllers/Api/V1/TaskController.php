@@ -32,7 +32,7 @@ class TaskController extends Controller
     public function index(IndexTasksRequest $request): JsonResponse
     {
         $context = $this->context($request);
-        $query = $this->records->constrainTasks(Task::query()->with('user'), $context);
+        $query = $this->records->constrainTasks(Task::query()->with(['user', 'sale']), $context);
         $this->filter($query, $request);
         $this->sort($query, $request);
 
@@ -46,7 +46,7 @@ class TaskController extends Controller
     {
         $model = $this->visibleLead($request, $lead);
         $context = $this->context($request);
-        $query = Task::query()->whereBelongsTo($model)->with('user');
+        $query = Task::query()->whereBelongsTo($model)->with(['user', 'sale']);
         $this->filter($query, $request);
         $this->sort($query, $request);
 
@@ -81,7 +81,7 @@ class TaskController extends Controller
         ]);
         $task->save();
 
-        return TaskResource::make($task->load('user'))->response()->setStatusCode(201);
+        return TaskResource::make($task->load(['user', 'sale']))->response()->setStatusCode(201);
     }
 
     /**
@@ -91,7 +91,7 @@ class TaskController extends Controller
     {
         $model = $this->visibleTask($request, $task);
 
-        return TaskResource::make($model->load('user'))->response();
+        return TaskResource::make($model->load(['user', 'sale']))->response();
     }
 
     /**
@@ -117,13 +117,14 @@ class TaskController extends Controller
             if ($requestedId !== (int) $model->user_id) {
                 $model->user_id = $this->reassignedUserId($actor, $model, $requestedId);
                 $model->keepAssignee = true;
+                $model->needs_admin_assignment = false;
             }
         }
 
         $model->fill($request->safe()->only(['sale_id', 'type', 'due_at', 'notes']));
         $model->save();
 
-        return TaskResource::make($model->fresh()?->load('user') ?? $model->load('user'))->response();
+        return TaskResource::make($model->fresh()?->load(['user', 'sale']) ?? $model->load(['user', 'sale']))->response();
     }
 
     /**
@@ -152,7 +153,7 @@ class TaskController extends Controller
         $user = $this->context($request)->user;
         $model->complete($user);
 
-        return TaskResource::make($model->fresh()?->load('user') ?? $model->load('user'))->response();
+        return TaskResource::make($model->fresh()?->load(['user', 'sale']) ?? $model->load(['user', 'sale']))->response();
     }
 
     /**
@@ -164,7 +165,7 @@ class TaskController extends Controller
         $model = $this->writableTask($request, $task);
         $model->reopen();
 
-        return TaskResource::make($model->fresh()?->load('user') ?? $model->load('user'))->response();
+        return TaskResource::make($model->fresh()?->load(['user', 'sale']) ?? $model->load(['user', 'sale']))->response();
     }
 
     /**
@@ -261,12 +262,15 @@ class TaskController extends Controller
     }
 
     /**
-     * Same assignee rules as the task form: an administrator may choose an
-     * active person who can already reach the lead's office.
+     * An administrator may choose an active person who can reach the lead's
+     * office. An agent may only claim a queued task for themselves, which is
+     * what the task form's saving hook allows.
      */
     private function reassignedUserId(User $actor, Task $task, int $requestedId): int
     {
-        if (! $actor->canAdminister()) {
+        $claimingQueuedTask = $task->needs_admin_assignment && $requestedId === $actor->id;
+
+        if (! $actor->canAdminister() && ! $claimingQueuedTask) {
             throw ValidationException::withMessages([
                 'user_id' => 'You cannot change the assignee.',
             ]);

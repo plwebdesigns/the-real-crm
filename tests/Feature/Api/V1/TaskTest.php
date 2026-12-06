@@ -83,4 +83,23 @@ class TaskTest extends TestCase
 
         $this->api($manager)->getJson('/api/v1/tasks/'.$westTask->id)->assertNotFound();
     }
+
+    public function test_an_agent_can_claim_a_queued_task_for_themselves(): void
+    {
+        $office = Location::factory()->create();
+        $agent = User::factory()->for($office)->create();
+        $lead = Lead::factory()->recycle($office)->create();
+        $lead->agents()->attach($agent);
+        $task = Task::factory()->for($lead)->create(['user_id' => $agent->id]);
+        $task->forceFill(['user_id' => null, 'needs_admin_assignment' => true])->saveQuietly();
+
+        $this->api($agent)
+            ->patchJson('/api/v1/tasks/'.$task->id, ['user_id' => $agent->id])
+            ->assertOk()
+            ->assertJsonPath('data.assignee.id', $agent->id)
+            ->assertJsonPath('data.needs_admin_assignment', false);
+
+        $this->assertSame($agent->id, $task->fresh()->user_id);
+        $this->assertFalse($task->fresh()->needs_admin_assignment);
+    }
 }
