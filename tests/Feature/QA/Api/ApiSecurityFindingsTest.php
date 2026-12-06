@@ -113,22 +113,56 @@ class ApiSecurityFindingsTest extends TestCase
         $this->assertStringNotContainsString('private.colleague@example.test', $response->getContent());
     }
 
-    /** F5: create-dedupe tells an own-leads-only agent that a hidden teammate lead has this email. */
-    public function test_f5_dedupe_does_not_reveal_hidden_leads_to_restricted_agent(): void
+    /**
+     * F5 is kept: an own-leads-only agent who matches a teammate's email or phone
+     * gets 409 duplicate:true on create, and 422 when they PATCH their own lead onto that contact.
+     */
+    public function test_f5_duplicate_create_returns_409_and_patch_returns_422(): void
     {
-        $this->markTestSkipped('Hidden-lead dedupe stays a 409 until Paul decides (F5). The assertion below is unchanged.');
-
         $office = Location::factory()->agentsSeeOwnLeadsOnly()->create();
         $agent = User::factory()->for($office)->create();
         $teammate = User::factory()->for($office)->create();
-        $hidden = Lead::factory()->recycle($office)->create(['email' => 'secret.client@example.test']);
+        $hidden = Lead::factory()->recycle($office)->create([
+            'email' => 'secret.client@example.test',
+            'phone' => '305-555-0199',
+        ]);
         $hidden->agents()->attach($teammate);
+        $mine = Lead::factory()->recycle($office)->create([
+            'email' => 'mine@example.test',
+            'phone' => '305-555-0101',
+        ]);
+        $mine->agents()->attach($agent);
 
-        $body = $this->leadBody($office, ['email' => 'secret.client@example.test']);
-        unset($body['location_id']);
+        $emailBody = $this->leadBody($office, [
+            'email' => 'secret.client@example.test',
+            'phone' => '305-555-0102',
+        ]);
+        unset($emailBody['location_id']);
 
-        $this->api($agent)->postJson('/api/v1/leads', $body)
-            ->assertJsonMissingPath('duplicate');
+        $this->api($agent)->postJson('/api/v1/leads', $emailBody)
+            ->assertStatus(409)
+            ->assertJsonPath('duplicate', true)
+            ->assertJsonMissingPath('data');
+
+        $phoneBody = $this->leadBody($office, [
+            'email' => 'another@example.test',
+            'phone' => '305-555-0199',
+        ]);
+        unset($phoneBody['location_id']);
+
+        $this->api($agent)->postJson('/api/v1/leads', $phoneBody)
+            ->assertStatus(409)
+            ->assertJsonPath('duplicate', true)
+            ->assertJsonMissingPath('data');
+
+        $this->assertSame(2, Lead::query()->count());
+
+        $this->api($agent)
+            ->patchJson('/api/v1/leads/'.$mine->id, ['email' => 'secret.client@example.test'])
+            ->assertUnprocessable()
+            ->assertJsonValidationErrors(['email']);
+
+        $this->assertSame('mine@example.test', $mine->fresh()->email);
     }
 
     /** F6 (functional): PATCH /tasks/{id} user_id is documented but silently ignored for admins. */
