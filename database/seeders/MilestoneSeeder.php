@@ -137,6 +137,29 @@ class MilestoneSeeder extends Seeder
         }
     }
 
+    private function showingAddress(Lead $lead, mixed $saleId): string
+    {
+        if (is_numeric($saleId)) {
+            $sale = Sale::query()->find($saleId);
+
+            if ($sale instanceof Sale) {
+                $address = $sale->formattedAddress();
+
+                if ($address !== '') {
+                    return $address;
+                }
+            }
+        }
+
+        $property = $lead->getAttribute('location');
+
+        if (is_string($property) && $property !== '') {
+            return $property;
+        }
+
+        return 'Showing address';
+    }
+
     private function createShowing(User $user, Lead $lead, SeedClock $clock, CarbonInterface $startsAt, string $notes): void
     {
         $saleId = $lead->sale()->value('id');
@@ -146,6 +169,7 @@ class MilestoneSeeder extends Seeder
             'sale_id' => $saleId,
             'user_id' => $user->id,
             'starts_at' => $clock->at($startsAt),
+            'address' => $this->showingAddress($lead, $saleId),
             'notes' => $notes,
         ]);
     }

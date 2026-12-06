@@ -14,7 +14,7 @@ use Illuminate\Support\Collection;
 
 class Calendar extends Page
 {
-    protected static string $routePath = 'calendar';
+    protected static ?string $slug = 'calendar';
 
     protected static ?string $title = 'Calendar';
 
@@ -139,7 +139,13 @@ class Calendar extends Page
 
     private function monthStart(): CarbonImmutable
     {
-        return CarbonImmutable::parse($this->cursor.'-01', (string) config('app.timezone'))->startOfMonth();
+        $timezone = (string) config('app.timezone');
+
+        if (preg_match('/^\d{4}-(0[1-9]|1[0-2])$/', $this->cursor) !== 1) {
+            $this->cursor = now()->format('Y-m');
+        }
+
+        return CarbonImmutable::createFromFormat('!Y-m-d', $this->cursor.'-01', $timezone)->startOfMonth();
     }
 
     private function selectedLocationId(): ?int

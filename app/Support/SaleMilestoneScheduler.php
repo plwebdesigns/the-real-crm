@@ -5,6 +5,7 @@ namespace App\Support;
 use App\Enums\MilestoneAnchor;
 use App\Enums\MilestoneStatus;
 use App\Models\MilestoneTemplate;
+use App\Models\MilestoneTemplateStep;
 use App\Models\Sale;
 use App\Models\SaleMilestone;
 use App\Models\User;
@@ -85,6 +86,7 @@ class SaleMilestoneScheduler
         }
 
         $existing = $sale->milestones()->pluck('slug')->all();
+        $cap = $this->checklistCap($sale, $template);
 
         foreach ($template->steps()->get() as $step) {
             if (in_array($step->slug, $existing, true)) {
@@ -94,6 +96,11 @@ class SaleMilestoneScheduler
             $anchorDate = $step->anchor === MilestoneAnchor::Contract
                 ? $sale->contracted_at
                 : $sale->expected_close_at;
+            $dueOn = $step->anchor->dueOn($anchorDate, $step->offset_days);
+
+            if ($step->anchor === MilestoneAnchor::Contract) {
+                $dueOn = $this->capDueOn($dueOn, $cap);
+            }
 
             $milestone = $sale->milestones()->create([
                 'name' => $step->name,
@@ -102,7 +109,7 @@ class SaleMilestoneScheduler
                 'anchor' => $step->anchor,
                 'offset_days' => $step->offset_days,
                 'is_required' => $step->is_required,
-                'due_on' => $step->anchor->dueOn($anchorDate, $step->offset_days),
+                'due_on' => $dueOn,
                 'due_date_overridden' => false,
                 'status' => MilestoneStatus::Open,
             ]);
@@ -113,12 +120,18 @@ class SaleMilestoneScheduler
 
     public function recalculate(Sale $sale): void
     {
+        $cap = $this->checklistCap($sale);
         $sale->milestones()
             ->where('status', MilestoneStatus::Open->value)
             ->where('due_date_overridden', false)
             ->get()
-            ->each(function (SaleMilestone $milestone) use ($sale): void {
+            ->each(function (SaleMilestone $milestone) use ($sale, $cap): void {
                 $dueOn = $milestone->calculatedDueOn($sale);
+
+                if ($milestone->anchor === MilestoneAnchor::Contract) {
+                    $dueOn = $this->capDueOn($dueOn, $cap);
+                }
+
                 $current = $milestone->due_on?->toDateString();
 
                 if ($current === $dueOn) {
@@ -157,10 +170,6 @@ class SaleMilestoneScheduler
     {
         $actor = $this->actor($sale);
 
-        if (! $actor instanceof User) {
-            return;
-        }
-
         $sale->milestones()
             ->where('status', MilestoneStatus::Open->value)
             ->where(function ($query): void {
@@ -171,6 +180,48 @@ class SaleMilestoneScheduler
             ->each(function (SaleMilestone $milestone) use ($actor): void {
                 $milestone->markCompleted($actor);
             });
+    }
+
+    /**
+     * Latest date a contract-anchored step may use so it does not land after clear to close.
+     *
+     * A clear-to-close step supplies the cap. Without one, the expected close does.
+     * A missing date means there is nothing to cap against.
+     */
+    private function checklistCap(Sale $sale, ?MilestoneTemplate $template = null): ?string
+    {
+        $clear = $sale->milestones()->where('slug', 'clear_to_close')->first();
+
+        if ($clear instanceof SaleMilestone) {
+            if ($clear->due_date_overridden || ! $clear->isOpen()) {
+                return $clear->due_on?->toDateString();
+            }
+
+            return $clear->calculatedDueOn($sale);
+        }
+
+        if ($template instanceof MilestoneTemplate) {
+            $step = $template->steps()->where('slug', 'clear_to_close')->first();
+
+            if ($step instanceof MilestoneTemplateStep) {
+                $anchorDate = $step->anchor === MilestoneAnchor::Close
+                    ? $sale->expected_close_at
+                    : $sale->contracted_at;
+
+                return $step->anchor->dueOn($anchorDate, $step->offset_days);
+            }
+        }
+
+        return $sale->expected_close_at?->toDateString();
+    }
+
+    private function capDueOn(?string $dueOn, ?string $cap): ?string
+    {
+        if ($dueOn === null || $cap === null || $dueOn <= $cap) {
+            return $dueOn;
+        }
+
+        return $cap;
     }
 
     private function skipOpen(Sale $sale): void

@@ -102,7 +102,7 @@ class SaleMilestone extends Model
         return $this->anchor->dueOn($anchorDate, $this->offset_days);
     }
 
-    public function markCompleted(User $actor): void
+    public function markCompleted(?User $actor): void
     {
         $this->finish(MilestoneStatus::Completed, $actor);
     }
@@ -145,6 +145,13 @@ class SaleMilestone extends Model
         $assignee = $sale->primaryAgent();
 
         if (! $assignee instanceof User) {
+            if ($task instanceof Task && $task->isOpen() && $task->user_id !== null) {
+                $task->keepAssignee = true;
+                $task->user_id = null;
+                $task->needs_admin_assignment = true;
+                $task->save();
+            }
+
             return;
         }
 
@@ -261,7 +268,7 @@ class SaleMilestone extends Model
         );
     }
 
-    private function finish(MilestoneStatus $status, User $actor): void
+    private function finish(MilestoneStatus $status, ?User $actor): void
     {
         if (! $this->isOpen()) {
             return;
@@ -269,7 +276,7 @@ class SaleMilestone extends Model
 
         $this->status = $status;
         $this->completed_at = now();
-        $this->completed_by = $actor->id;
+        $this->completed_by = $actor?->id;
         $this->save();
         $this->syncReminderTask();
     }
@@ -287,6 +294,11 @@ class SaleMilestone extends Model
         }
 
         if (! $actor instanceof User) {
+            $task->syncingFromMilestone = true;
+            $task->keepAssignee = true;
+            $task->completed_at = now();
+            $task->save();
+
             return;
         }
 

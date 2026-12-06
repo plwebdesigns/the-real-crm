@@ -33,7 +33,7 @@ class TasksTable
             ->columns([
                 TextColumn::make('due_at')
                     ->label('Due')
-                    ->dateTime()
+                    ->dateTime(fn (Task $record): string => $record->type === TaskType::Milestone ? 'M j, Y' : 'M j, Y H:i:s')
                     ->sortable()
                     ->color(fn (Task $record): ?string => $record->isOpen() && $record->due_at->lte(now()) ? 'danger' : null),
                 TextColumn::make('type')
@@ -92,7 +92,8 @@ class TasksTable
                 self::completeAction(),
                 self::reopenAction(),
                 EditAction::make(),
-                DeleteAction::make(),
+                DeleteAction::make()
+                    ->visible(fn (Task $record): bool => $record->type !== TaskType::Milestone),
             ])
             ->toolbarActions([
                 BulkActionGroup::make([

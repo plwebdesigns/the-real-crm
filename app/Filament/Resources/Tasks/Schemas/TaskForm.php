@@ -178,7 +178,11 @@ class TaskForm
                 DateTimePicker::make('due_at')
                     ->label('Due')
                     ->seconds(false)
-                    ->required(),
+                    ->time(fn (?Task $record): bool => $record?->type !== TaskType::Milestone)
+                    ->displayFormat(fn (?Task $record): string => $record?->type === TaskType::Milestone ? 'M j, Y' : 'M j, Y H:i')
+                    ->disabled(fn (?Task $record): bool => $record?->type === TaskType::Milestone)
+                    ->dehydrated(fn (?Task $record): bool => ! ($record instanceof Task && $record->type === TaskType::Milestone))
+                    ->required(fn (?Task $record): bool => ! ($record instanceof Task && $record->type === TaskType::Milestone)),
                 Textarea::make('notes')
                     ->rows(4)
                     ->maxLength(FreeText::MAX_LENGTH),

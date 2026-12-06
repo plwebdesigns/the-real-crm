@@ -93,7 +93,17 @@ return new class extends Migration
         Schema::dropIfExists('showings');
 
         Schema::table('tasks', function (Blueprint $table): void {
-            $table->dropConstrainedForeignId('sale_milestone_id');
+            if (Schema::getConnection()->getDriverName() === 'sqlite') {
+                $table->dropUnique(['sale_milestone_id']);
+                $table->dropForeign(['sale_milestone_id']);
+                $table->dropColumn('sale_milestone_id');
+
+                return;
+            }
+
+            $table->dropForeign(['sale_milestone_id']);
+            $table->dropUnique(['sale_milestone_id']);
+            $table->dropColumn('sale_milestone_id');
         });
 
         Schema::dropIfExists('sale_milestones');

@@ -41,14 +41,23 @@ class SaleUser extends Pivot
         });
 
         static::saved(function (SaleUser $assignment): void {
-            $sale = $assignment->sale;
-
-            if (! $sale instanceof Sale) {
-                return;
-            }
-
-            app(SaleMilestoneScheduler::class)->syncTasks($sale);
+            self::syncDeadlineTasks($assignment);
         });
+
+        static::deleted(function (SaleUser $assignment): void {
+            self::syncDeadlineTasks($assignment);
+        });
+    }
+
+    private static function syncDeadlineTasks(SaleUser $assignment): void
+    {
+        $sale = $assignment->sale;
+
+        if (! $sale instanceof Sale) {
+            return;
+        }
+
+        app(SaleMilestoneScheduler::class)->syncTasks($sale);
     }
 
     public static function netCommissionFor(mixed $grossCommission, mixed $percent): string

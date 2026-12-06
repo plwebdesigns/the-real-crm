@@ -334,6 +334,12 @@ class DatabaseSeederTest extends TestCase
         $this->assertTrue(
             Showing::query()->where('user_id', $demo->id)->where('starts_at', '>', now())->exists(),
         );
+        $this->assertSame(
+            0,
+            Showing::query()->where('user_id', $demo->id)->where(function ($query): void {
+                $query->whereNull('address')->orWhere('address', '');
+            })->count(),
+        );
 
         $broker = User::query()->where('email', 'broker@example.com')->firstOrFail();
         $closedSale = $broker->sales()->firstOrFail();

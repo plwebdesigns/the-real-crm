@@ -70,6 +70,7 @@ class MilestonesRelationManager extends RelationManager
             ->recordActions([
                 Action::make('complete')
                     ->label('Complete')
+                    ->modalHeading(fn (SaleMilestone $record): string => 'Mark '.$record->name.' complete?')
                     ->visible(fn (SaleMilestone $record): bool => $record->isOpen())
                     ->authorize(fn (): bool => self::userCan($this->getOwnerRecord(), 'update'))
                     ->requiresConfirmation()

@@ -24,7 +24,7 @@ class PendingPipeline extends Page implements HasTable
 {
     use InteractsWithTable;
 
-    protected static string $routePath = 'pipeline';
+    protected static ?string $slug = 'pipeline';
 
     protected static ?string $title = 'Pipeline';
 
@@ -55,7 +55,7 @@ class PendingPipeline extends Page implements HasTable
                     ->label('')
                     ->badge()
                     ->state(function (Sale $record): ?string {
-                        if ((int) $record->overdue_milestones_count > 0) {
+                        if ((int) $record->overdue_milestones_count > 0 || $this->closeIsPast($record)) {
                             return 'Overdue';
                         }
 
@@ -90,7 +90,7 @@ class PendingPipeline extends Page implements HasTable
                     ->date()
                     ->sortable()
                     ->placeholder('—')
-                    ->color(fn (Sale $record): ?string => (int) $record->overdue_milestones_count > 0
+                    ->color(fn (Sale $record): ?string => (int) $record->overdue_milestones_count > 0 || $this->closeIsPast($record)
                         ? 'danger'
                         : ($this->closingSoon($record) ? 'warning' : null)),
                 TextColumn::make('next_milestone')
@@ -134,10 +134,22 @@ class PendingPipeline extends Page implements HasTable
             ]);
     }
 
-    private function closingSoon(Sale $sale): bool
+    private function closeIsPast(Sale $sale): bool
     {
         return $sale->expected_close_at instanceof CarbonInterface
-            && $sale->expected_close_at->toDateString() <= now()->copy()->addDays(7)->toDateString();
+            && $sale->expected_close_at->toDateString() < now()->toDateString();
+    }
+
+    private function closingSoon(Sale $sale): bool
+    {
+        if (! $sale->expected_close_at instanceof CarbonInterface) {
+            return false;
+        }
+
+        $date = $sale->expected_close_at->toDateString();
+
+        return $date >= now()->toDateString()
+            && $date <= now()->copy()->addDays(7)->toDateString();
     }
 
     private function nextMilestoneLabel(Sale $sale): string

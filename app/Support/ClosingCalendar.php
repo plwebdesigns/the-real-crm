@@ -54,6 +54,11 @@ class ClosingCalendar
             ->inLocation($locationId)
             ->whereDate('expected_close_at', '>=', $start->toDateString())
             ->whereDate('expected_close_at', '<=', $end->toDateString())
+            ->whereDoesntHave('milestones', function (Builder $milestones): void {
+                $milestones->where('slug', 'closing')
+                    ->where('status', MilestoneStatus::Open)
+                    ->whereColumn('sale_milestones.due_on', 'sales.expected_close_at');
+            })
             ->orderBy('expected_close_at')
             ->orderBy('id')
             ->get()
@@ -72,18 +77,11 @@ class ClosingCalendar
      */
     private function recentCloses(User $user, CarbonInterface $start, CarbonInterface $end, ?int $locationId): Collection
     {
-        $recentStart = now()->subDays(14)->startOfDay();
-        $windowStart = $start->copy()->startOfDay()->max($recentStart);
-
-        if ($windowStart->toDateString() > $end->toDateString()) {
-            return collect();
-        }
-
         return Sale::query()
             ->closed()
             ->visibleTo($user)
             ->inLocation($locationId)
-            ->whereDate('closed_at', '>=', $windowStart->toDateString())
+            ->whereDate('closed_at', '>=', $start->toDateString())
             ->whereDate('closed_at', '<=', $end->toDateString())
             ->orderBy('closed_at')
             ->orderBy('id')

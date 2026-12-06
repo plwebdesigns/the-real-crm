@@ -75,6 +75,10 @@ class Task extends Model
 
     protected static function booted(): void
     {
+        static::deleting(function (Task $task): bool {
+            return $task->type !== TaskType::Milestone || $task->sale_milestone_id === null;
+        });
+
         static::saving(function (Task $task): void {
             if (! $task->assigningFromPlan && ! $task->keepAssignee) {
                 $task->assignToAuthenticatedUser();
