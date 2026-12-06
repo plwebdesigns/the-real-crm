@@ -107,7 +107,7 @@ class SaleMilestone extends Model
         $this->finish(MilestoneStatus::Completed, $actor);
     }
 
-    public function markSkipped(User $actor): void
+    public function markSkipped(?User $actor): void
     {
         $this->finish(MilestoneStatus::Skipped, $actor);
     }
@@ -136,7 +136,7 @@ class SaleMilestone extends Model
 
         if ($this->due_on === null || ! $sale->isPending()) {
             if ($this->due_on === null && $task instanceof Task && $task->isOpen()) {
-                $task->delete();
+                $task->deleteFromMilestone();
             }
 
             return;

@@ -8,16 +8,18 @@ use App\Filament\TruncatedTextColumn;
 use App\Models\Task;
 use App\Models\User;
 use Filament\Actions\Action;
+use Filament\Actions\BulkAction;
 use Filament\Actions\BulkActionGroup;
 use Filament\Actions\DeleteAction;
-use Filament\Actions\DeleteBulkAction;
 use Filament\Actions\EditAction;
+use Filament\Notifications\Notification;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\TextColumn;
 use Filament\Tables\Filters\SelectFilter;
 use Filament\Tables\Filters\TernaryFilter;
 use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Support\Collection;
 
 class TasksTable
 {
@@ -97,9 +99,53 @@ class TasksTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
-                    DeleteBulkAction::make(),
+                    self::deleteBulkAction(),
                 ]),
             ]);
+    }
+
+    public static function deleteBulkAction(): BulkAction
+    {
+        return BulkAction::make('delete')
+            ->label('Delete')
+            ->icon(Heroicon::OutlinedTrash)
+            ->color('danger')
+            ->requiresConfirmation()
+            ->deselectRecordsAfterCompletion()
+            ->authorizeIndividualRecords(false)
+            ->modalHeading('Delete tasks')
+            ->modalDescription('Deadline tasks are kept. They follow the sale milestone.')
+            ->action(function (Collection $records): void {
+                $deadlines = $records->filter(
+                    fn (Task $task): bool => $task->type === TaskType::Milestone,
+                );
+                $deleted = $records
+                    ->reject(fn (Task $task): bool => $task->type === TaskType::Milestone)
+                    ->filter(fn (Task $task): bool => (bool) auth()->user()?->can('delete', $task))
+                    ->each(fn (Task $task): bool => (bool) $task->delete())
+                    ->count();
+
+                if ($deleted > 0) {
+                    Notification::make()
+                        ->title($deleted === 1 ? '1 task deleted' : "{$deleted} tasks deleted")
+                        ->success()
+                        ->send();
+                }
+
+                $skipped = $deadlines->count();
+
+                if ($skipped === 0) {
+                    return;
+                }
+
+                Notification::make()
+                    ->title($skipped === 1
+                        ? '1 deadline task was kept'
+                        : "{$skipped} deadline tasks were kept")
+                    ->body('Deadline tasks follow the sale milestone and cannot be deleted here.')
+                    ->warning()
+                    ->send();
+            });
     }
 
     public static function completeAction(): Action

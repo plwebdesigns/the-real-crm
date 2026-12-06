@@ -17,12 +17,14 @@ use App\Models\Location;
 use App\Models\MilestoneTemplate;
 use App\Models\Sale;
 use App\Models\SaleStatus;
+use App\Models\Task;
 use App\Models\User;
 use App\Support\ClosingCalendar;
 use App\Support\DefaultMilestoneSteps;
 use Filament\Forms\Components\DateTimePicker;
 use Filament\Forms\Components\Select;
 use Illuminate\Foundation\Testing\LazilyRefreshDatabase;
+use Illuminate\Support\Facades\Notification;
 use Illuminate\Support\Facades\Schema;
 use Livewire\Livewire;
 use Tests\TestCase;
@@ -289,6 +291,98 @@ class MilestoneReviewFixesTest extends TestCase
             ])
             ->mountTableAction('complete', $inspection)
             ->assertMountedActionModalSee('Mark Inspection complete?');
+    }
+
+    public function test_clearing_a_date_drops_deadline_tasks_so_reminders_stop_until_the_date_returns(): void
+    {
+        $this->travelTo('2026-06-15 12:00:00');
+        Notification::fake();
+        ['agent' => $agent, 'sale' => $sale] = $this->datedSale();
+        $originalIds = $sale->tasks()->where('type', TaskType::Milestone)->pluck('id');
+
+        $this->assertCount(6, $originalIds);
+
+        $sale->update(['contracted_at' => null]);
+
+        $this->assertEqualsCanonicalizing(
+            ['Clear to close', 'Closing'],
+            $sale->tasks()->where('type', TaskType::Milestone)->orderBy('notes')->pluck('notes')->all(),
+        );
+
+        $sale->update(['expected_close_at' => null]);
+
+        $this->assertSame(0, $sale->tasks()->where('type', TaskType::Milestone)->count());
+
+        $this->travelTo('2026-08-01 12:00:00');
+        $this->artisan('tasks:send-due-reminders')->assertSuccessful();
+        Notification::assertNothingSent();
+
+        $sale->update([
+            'contracted_at' => '2026-06-01',
+            'expected_close_at' => '2026-07-15',
+        ]);
+
+        $recreated = $sale->tasks()->where('type', TaskType::Milestone)->get();
+
+        $this->assertCount(6, $recreated);
+        $this->assertTrue($recreated->every(fn (Task $task): bool => $task->isOpen()));
+        $this->assertTrue($originalIds->intersect($recreated->pluck('id'))->isEmpty());
+        $this->assertSame(
+            '2026-06-11',
+            $recreated->firstWhere('notes', 'Inspection')?->due_at?->toDateString(),
+        );
+        $this->assertFalse($agent->can('delete', $recreated->first()));
+        $this->assertFalse($recreated->first()->delete());
+    }
+
+    public function test_cancelling_a_sale_with_no_agent_skips_open_milestones(): void
+    {
+        $this->travelTo('2026-06-15 12:00:00');
+        $location = Location::factory()->create();
+        $pending = SaleStatus::query()->firstOrCreate(['slug' => 'pending'], ['name' => 'Pending']);
+        $cancelled = SaleStatus::query()->firstOrCreate(['slug' => 'cancelled'], ['name' => 'Cancelled']);
+        $this->templateFor($location);
+        $lead = Lead::factory()->recycle($location)->create();
+        $sale = Sale::factory()->withoutAgents()->for($lead)->create([
+            'sale_status_id' => $pending->id,
+            'closed_at' => null,
+            'contracted_at' => '2026-06-01',
+            'expected_close_at' => '2026-07-15',
+        ]);
+
+        $this->assertSame(6, $sale->milestones()->count());
+        $this->assertSame(0, $sale->tasks()->count());
+
+        $sale->update(['sale_status_id' => $cancelled->id]);
+
+        $this->assertSame(6, $sale->milestones()->where('status', MilestoneStatus::Skipped)->count());
+        $this->assertSame(0, $sale->milestones()->whereNotNull('completed_by')->count());
+    }
+
+    public function test_bulk_delete_keeps_deadline_tasks_and_says_so(): void
+    {
+        $this->travelTo('2026-06-15 12:00:00');
+        ['agent' => $agent, 'sale' => $sale] = $this->datedSale();
+        $deadline = $sale->tasks()->where('type', TaskType::Milestone)->firstOrFail();
+        $call = Task::factory()->for($sale->lead)->for($agent)->create([
+            'type' => TaskType::Call,
+            'notes' => 'Ordinary call.',
+        ]);
+
+        Livewire::actingAs($agent)
+            ->test(ListTasks::class)
+            ->callTableBulkAction('delete', [$call, $deadline])
+            ->assertNotified('1 deadline task was kept');
+
+        $this->assertNull($call->fresh());
+        $this->assertNotNull($deadline->fresh());
+
+        Livewire::actingAs($agent)
+            ->test(ListTasks::class)
+            ->callTableBulkAction('delete', [$deadline])
+            ->assertNotified('1 deadline task was kept');
+
+        $this->assertNotNull($deadline->fresh());
     }
 
     public function test_closing_a_sale_with_no_agent_still_completes_the_closing_step(): void

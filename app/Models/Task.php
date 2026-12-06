@@ -53,6 +53,11 @@ class Task extends Model
     public bool $syncingFromMilestone = false;
 
     /**
+     * The milestone sync is the only caller allowed to remove a deadline task.
+     */
+    private static bool $deletingFromMilestone = false;
+
+    /**
      * @var array<string, mixed>
      */
     protected $attributes = [
@@ -76,6 +81,10 @@ class Task extends Model
     protected static function booted(): void
     {
         static::deleting(function (Task $task): bool {
+            if (self::$deletingFromMilestone) {
+                return true;
+            }
+
             return $task->type !== TaskType::Milestone || $task->sale_milestone_id === null;
         });
 
@@ -95,6 +104,25 @@ class Task extends Model
     public function isOpen(): bool
     {
         return $this->completed_at === null;
+    }
+
+    /**
+     * Remove a deadline task because its milestone no longer has a due date.
+     * A person using the task list cannot take this path.
+     */
+    public function deleteFromMilestone(): bool
+    {
+        if ($this->type !== TaskType::Milestone || $this->sale_milestone_id === null) {
+            return false;
+        }
+
+        self::$deletingFromMilestone = true;
+
+        try {
+            return (bool) $this->delete();
+        } finally {
+            self::$deletingFromMilestone = false;
+        }
     }
 
     public function complete(User $completedBy): ?LeadActivity

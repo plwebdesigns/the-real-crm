@@ -228,10 +228,6 @@ class SaleMilestoneScheduler
     {
         $actor = $this->actor($sale);
 
-        if (! $actor instanceof User) {
-            return;
-        }
-
         $sale->milestones()
             ->where('status', MilestoneStatus::Open->value)
             ->get()
