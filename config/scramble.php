@@ -1,9 +1,8 @@
 <?php
 
 use App\Http\Middleware\AuthorizeApiDocs;
+use App\Support\Api\SanctumSecurityStrategy;
 use Dedoc\Scramble\OpenApiVersion;
-use Dedoc\Scramble\SecurityDocumentation\MiddlewareAuthSecurityStrategy;
-use Dedoc\Scramble\Support\Generator\SecurityScheme;
 
 return [
     /*
@@ -203,32 +202,16 @@ MD,
     'extensions' => [],
 
     /*
-     * Automatically document API security (OpenAPI `security` / `securitySchemes`) based on route
-     * middleware.
+     * Document bearer auth from route middleware. Routes matching `middleware`
+     * inherit the Sanctum scheme. Every other documented route is public (`security: []`).
      *
-     * Disabled by default. Uncomment the line below to enable `MiddlewareAuthSecurityStrategy`.
-     * When at least one documented route uses middleware matching the configured patterns (by default
-     * `auth` and `auth:*`), bearer auth is applied globally. Routes without matching middleware are
-     * marked as public (`security: []`).
-     *
-     * Set to `null` explicitly to disable. If you already configure security manually via
-     * `afterOpenApiGenerated` / `extendOpenApi`, keep this disabled to avoid duplicate schemes.
-     *
-     * Customize with a class-string or [class, options]:
-     *
-     * 'security_strategy' => [
-     *     \Dedoc\Scramble\SecurityDocumentation\MiddlewareAuthSecurityStrategy::class,
-     *     [
-     *         'middleware' => ['auth', 'auth:*'],
-     *         'scheme' => \Dedoc\Scramble\Support\Generator\SecurityScheme::http('bearer'),
-     *     ],
-     * ],
+     * The scheme is built in SanctumSecurityStrategy when the document is generated.
+     * A SecurityScheme in this file is not serializable, so `php artisan config:cache` fails.
      */
     'security_strategy' => [
-        MiddlewareAuthSecurityStrategy::class,
+        SanctumSecurityStrategy::class,
         [
             'middleware' => ['auth', 'auth:*'],
-            'scheme' => SecurityScheme::http('bearer', 'Sanctum personal access token'),
         ],
     ],
 ];
