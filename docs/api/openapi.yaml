@@ -1,0 +1,2862 @@
+openapi: 3.1.2
+info:
+  title: 'The Real CRM API'
+  version: 1.0.0
+  description: "# The Real CRM API\n\nVersion 1 is a token API for leads, tasks, activities, and read-only sales. Authenticate with `Authorization: Bearer {token}`. Create a personal token on your profile, or an integration token under Settings if you manage an office.\n\n**Abilities.** A token only grants scopes it was given, and never more than the user who owns it: `leads:read`, `leads:write`, `tasks:read`, `tasks:write`, `activities:read`, `activities:write`, `sales:read`, `lookups:read`. `*` is full access for that user. The office pin, when set, only narrows the offices the user can already see.\n\n**Rate limit.** 120 requests per minute per token. A `429` response includes `Retry-After`.\n\n**Idempotency.** Send `Idempotency-Key` on POST. The same user, path, and key replays the stored response for 24 hours when the body and query string match. A different body or query string returns `409`.\n\n**Duplicates.** Creating a lead calls `Lead::findDuplicateInOffice()`. `on_duplicate` defaults to `reject` (`409`, no write). `skip` returns the existing lead with `200`. `update` writes the submitted fields and restores a trashed match. A duplicate the caller cannot see returns `409` without the lead.\n\n**Includes.** `include` is a comma-separated allowlist. Lead responses include status, source, office, and agents unless `include` is set. `activities` and `tasks` return the latest 20.\n\n**Sort.** `sort` must be an allowlisted column and `direction` must be `asc` or `desc`. An unknown sort is `422`.\n\n**Sales.** GET only. POST, PUT, PATCH, and DELETE return `405`.\n\n**Webhooks.** Later. Poll these endpoints, or post new website leads to the existing intake API.\n\n**Intake** is a separate API and is not part of this document. `POST /api/intake/{endpoint}` still uses the endpoint secret or HMAC signature. See the README section \"Lead intake\"."
+servers:
+  -
+    url: 'http://localhost:8000/api/v1'
+tags:
+  -
+    name: Account
+  -
+    name: Leads
+  -
+    name: Tasks
+  -
+    name: Activities
+  -
+    name: Sales
+  -
+    name: Lookups
+security:
+  -
+    http: []
+paths:
+  /me:
+    get:
+      operationId: v1.me
+      summary: 'The token owner, their role, office, abilities, and office pin'
+      tags:
+        - Account
+      responses:
+        200:
+          description: '`MeResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/MeResource' }
+                      - { type: object, required: [office] }
+                required:
+                  - data
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+  '/leads/{lead}/activities':
+    get:
+      operationId: v1.leads.activities.index
+      summary: 'List activities for one lead, newest first'
+      tags:
+        - Activities
+      parameters:
+        -
+          name: lead
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: string
+                  meta:
+                    type: object
+                    properties:
+                      current_page: { type: integer }
+                      last_page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer }
+                    required:
+                      - current_page
+                      - last_page
+                      - per_page
+                      - total
+                  links:
+                    type: object
+                    properties:
+                      first: { type: string }
+                      last: { type: string }
+                      prev: { type: [string, 'null'] }
+                      next: { type: [string, 'null'] }
+                    required:
+                      - first
+                      - last
+                      - prev
+                      - next
+                required:
+                  - data
+                  - meta
+                  - links
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        422:
+          $ref: '#/components/responses/ValidationException'
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+    post:
+      operationId: v1.leads.activities.store
+      description: 'Direction defaults to out for a call, email, or text, and stays empty for a note or meeting.'
+      summary: 'Log an activity. This does not send email'
+      tags:
+        - Activities
+      parameters:
+        -
+          name: lead
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          description: 'Optional key. The same user, path, body, and query replay the stored response for 24 hours.'
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreActivityRequest'
+      responses:
+        201:
+          description: '`ActivityResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ActivityResource'
+                required:
+                  - data
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        422:
+          $ref: '#/components/responses/ValidationException'
+        403:
+          $ref: '#/components/responses/AuthorizationException'
+  '/activities/{activity}':
+    get:
+      operationId: v1.activities.show
+      summary: 'Show one activity'
+      tags:
+        - Activities
+      parameters:
+        -
+          name: activity
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        200:
+          description: '`ActivityResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ActivityResource'
+                required:
+                  - data
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+    patch:
+      operationId: v1.activities.update
+      summary: 'Update an activity. The author stays the original user'
+      tags:
+        - Activities
+      parameters:
+        -
+          name: activity
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateActivityRequest'
+      responses:
+        200:
+          description: '`ActivityResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/ActivityResource'
+                required:
+                  - data
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        422:
+          $ref: '#/components/responses/ValidationException'
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+    delete:
+      operationId: v1.activities.destroy
+      summary: 'Delete an activity'
+      tags:
+        - Activities
+      parameters:
+        -
+          name: activity
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        204:
+          description: 'No content'
+        403:
+          description: 'An error'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                    examples:
+                      - ''
+                required:
+                  - message
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+  /leads:
+    get:
+      operationId: v1.leads.index
+      summary: 'List leads the token can see'
+      tags:
+        - Leads
+      parameters:
+        -
+          name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - created_at
+              - updated_at
+              - last_touched
+        -
+          name: direction
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        -
+          name: status
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            maxLength: 255
+        -
+          name: status_id
+          in: query
+          schema:
+            type:
+              - integer
+              - 'null'
+        -
+          name: source_id
+          in: query
+          schema:
+            type:
+              - integer
+              - 'null'
+        -
+          name: type
+          in: query
+          schema:
+            anyOf:
+              -
+                $ref: '#/components/schemas/SaleType'
+              -
+                type: 'null'
+        -
+          name: location_id
+          in: query
+          schema:
+            type:
+              - integer
+              - 'null'
+        -
+          name: agent_id
+          in: query
+          schema:
+            type:
+              - integer
+              - 'null'
+        -
+          name: updated_after
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            format: date-time
+        -
+          name: created_after
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            format: date-time
+        -
+          name: q
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            maxLength: 255
+        -
+          name: trashed
+          in: query
+          schema:
+            type: boolean
+        -
+          name: include
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            maxLength: 255
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: string
+                  meta:
+                    type: object
+                    properties:
+                      current_page: { type: integer }
+                      last_page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer }
+                    required:
+                      - current_page
+                      - last_page
+                      - per_page
+                      - total
+                  links:
+                    type: object
+                    properties:
+                      first: { type: string }
+                      last: { type: string }
+                      prev: { type: [string, 'null'] }
+                      next: { type: [string, 'null'] }
+                    required:
+                      - first
+                      - last
+                      - prev
+                      - next
+                required:
+                  - data
+                  - meta
+                  - links
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        422:
+          $ref: '#/components/responses/ValidationException'
+        403:
+          $ref: '#/components/responses/AuthorizationException'
+    post:
+      operationId: v1.leads.store
+      summary: 'Create a lead. Matching action plans enroll the same way the lead form does'
+      tags:
+        - Leads
+      parameters:
+        -
+          name: Idempotency-Key
+          in: header
+          description: 'Optional key. The same user, path, body, and query replay the stored response for 24 hours.'
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreLeadRequest'
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: string
+        409:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    const: 'A lead with this email or phone already exists in this office.'
+                  duplicate:
+                    type: boolean
+                required:
+                  - message
+                  - duplicate
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        422:
+          $ref: '#/components/responses/ValidationException'
+        403:
+          $ref: '#/components/responses/AuthorizationException'
+  '/leads/{lead}':
+    get:
+      operationId: v1.leads.show
+      summary: "Show one lead. Records outside the token's office or assignment are 404"
+      tags:
+        - Leads
+      parameters:
+        -
+          name: lead
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        200:
+          description: '`LeadResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LeadResource'
+                required:
+                  - data
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        404:
+          $ref: '#/components/responses/ModelNotFoundException'
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+    patch:
+      operationId: v1.leads.update
+      summary: 'Update a lead. The office does not change'
+      tags:
+        - Leads
+      parameters:
+        -
+          name: lead
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateLeadRequest'
+      responses:
+        200:
+          description: '`LeadResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LeadResource'
+                required:
+                  - data
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        404:
+          $ref: '#/components/responses/ModelNotFoundException'
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        422:
+          $ref: '#/components/responses/ValidationException'
+    delete:
+      operationId: v1.leads.destroy
+      summary: 'Soft-delete a lead. Agents receive 403. Other offices receive 404'
+      tags:
+        - Leads
+      parameters:
+        -
+          name: lead
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        200:
+          description: '`LeadResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LeadResource'
+                required:
+                  - data
+        403:
+          description: 'An error'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                    examples:
+                      - ''
+                required:
+                  - message
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        404:
+          $ref: '#/components/responses/ModelNotFoundException'
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+  '/leads/{lead}/restore':
+    post:
+      operationId: v1.leads.restore
+      summary: 'Restore a trashed lead'
+      tags:
+        - Leads
+      parameters:
+        -
+          name: lead
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          description: 'Optional key. The same user, path, body, and query replay the stored response for 24 hours.'
+          schema:
+            type: string
+      responses:
+        200:
+          description: '`LeadResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/LeadResource'
+                required:
+                  - data
+        403:
+          description: 'An error'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                    examples:
+                      - ''
+                required:
+                  - message
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        404:
+          $ref: '#/components/responses/ModelNotFoundException'
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+  /lead-statuses:
+    get:
+      operationId: v1.lead-statuses.index
+      summary: 'Firm-wide lead statuses. Any token with lookups:read can read them'
+      tags:
+        - Lookups
+      parameters:
+        -
+          name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - name
+              - id
+        -
+          name: direction
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        -
+          name: q
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            maxLength: 255
+        -
+          name: location_id
+          in: query
+          schema:
+            type:
+              - integer
+              - 'null'
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: string
+                  meta:
+                    type: object
+                    properties:
+                      current_page: { type: integer }
+                      last_page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer }
+                    required:
+                      - current_page
+                      - last_page
+                      - per_page
+                      - total
+                  links:
+                    type: object
+                    properties:
+                      first: { type: string }
+                      last: { type: string }
+                      prev: { type: [string, 'null'] }
+                      next: { type: [string, 'null'] }
+                    required:
+                      - first
+                      - last
+                      - prev
+                      - next
+                required:
+                  - data
+                  - meta
+                  - links
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        422:
+          $ref: '#/components/responses/ValidationException'
+  /lead-sources:
+    get:
+      operationId: v1.lead-sources.index
+      summary: 'Firm-wide lead sources'
+      tags:
+        - Lookups
+      parameters:
+        -
+          name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - name
+              - id
+        -
+          name: direction
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        -
+          name: q
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            maxLength: 255
+        -
+          name: location_id
+          in: query
+          schema:
+            type:
+              - integer
+              - 'null'
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: string
+                  meta:
+                    type: object
+                    properties:
+                      current_page: { type: integer }
+                      last_page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer }
+                    required:
+                      - current_page
+                      - last_page
+                      - per_page
+                      - total
+                  links:
+                    type: object
+                    properties:
+                      first: { type: string }
+                      last: { type: string }
+                      prev: { type: [string, 'null'] }
+                      next: { type: [string, 'null'] }
+                    required:
+                      - first
+                      - last
+                      - prev
+                      - next
+                required:
+                  - data
+                  - meta
+                  - links
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        422:
+          $ref: '#/components/responses/ValidationException'
+  /sale-statuses:
+    get:
+      operationId: v1.sale-statuses.index
+      summary: 'Firm-wide sale statuses'
+      tags:
+        - Lookups
+      parameters:
+        -
+          name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - name
+              - id
+        -
+          name: direction
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        -
+          name: q
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            maxLength: 255
+        -
+          name: location_id
+          in: query
+          schema:
+            type:
+              - integer
+              - 'null'
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: string
+                  meta:
+                    type: object
+                    properties:
+                      current_page: { type: integer }
+                      last_page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer }
+                    required:
+                      - current_page
+                      - last_page
+                      - per_page
+                      - total
+                  links:
+                    type: object
+                    properties:
+                      first: { type: string }
+                      last: { type: string }
+                      prev: { type: [string, 'null'] }
+                      next: { type: [string, 'null'] }
+                    required:
+                      - first
+                      - last
+                      - prev
+                      - next
+                required:
+                  - data
+                  - meta
+                  - links
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        422:
+          $ref: '#/components/responses/ValidationException'
+  /agents:
+    get:
+      operationId: v1.agents.index
+      summary: 'People the token can see, excluding deactivated users'
+      tags:
+        - Lookups
+      parameters:
+        -
+          name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - name
+              - id
+        -
+          name: direction
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        -
+          name: q
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            maxLength: 255
+        -
+          name: location_id
+          in: query
+          schema:
+            type:
+              - integer
+              - 'null'
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: string
+                  meta:
+                    type: object
+                    properties:
+                      current_page: { type: integer }
+                      last_page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer }
+                    required:
+                      - current_page
+                      - last_page
+                      - per_page
+                      - total
+                  links:
+                    type: object
+                    properties:
+                      first: { type: string }
+                      last: { type: string }
+                      prev: { type: [string, 'null'] }
+                      next: { type: [string, 'null'] }
+                    required:
+                      - first
+                      - last
+                      - prev
+                      - next
+                required:
+                  - data
+                  - meta
+                  - links
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        422:
+          $ref: '#/components/responses/ValidationException'
+  /locations:
+    get:
+      operationId: v1.locations.index
+      summary: 'Offices the token can see. An agent or office manager sees their own office'
+      tags:
+        - Lookups
+      parameters:
+        -
+          name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - name
+              - id
+        -
+          name: direction
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        -
+          name: q
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            maxLength: 255
+        -
+          name: location_id
+          in: query
+          schema:
+            type:
+              - integer
+              - 'null'
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: string
+                  meta:
+                    type: object
+                    properties:
+                      current_page: { type: integer }
+                      last_page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer }
+                    required:
+                      - current_page
+                      - last_page
+                      - per_page
+                      - total
+                  links:
+                    type: object
+                    properties:
+                      first: { type: string }
+                      last: { type: string }
+                      prev: { type: [string, 'null'] }
+                      next: { type: [string, 'null'] }
+                    required:
+                      - first
+                      - last
+                      - prev
+                      - next
+                required:
+                  - data
+                  - meta
+                  - links
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        422:
+          $ref: '#/components/responses/ValidationException'
+  /sales:
+    get:
+      operationId: v1.sales.index
+      summary: 'List sales the token can see. Sales are read-only'
+      tags:
+        - Sales
+      parameters:
+        -
+          name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - created_at
+              - updated_at
+              - expected_close_at
+              - closed_at
+        -
+          name: direction
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        -
+          name: status
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            maxLength: 255
+        -
+          name: expected_close_before
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            format: date-time
+        -
+          name: closed
+          in: query
+          schema:
+            type: boolean
+        -
+          name: location_id
+          in: query
+          schema:
+            type:
+              - integer
+              - 'null'
+        -
+          name: include
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            maxLength: 255
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: string
+                  meta:
+                    type: object
+                    properties:
+                      current_page: { type: integer }
+                      last_page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer }
+                    required:
+                      - current_page
+                      - last_page
+                      - per_page
+                      - total
+                  links:
+                    type: object
+                    properties:
+                      first: { type: string }
+                      last: { type: string }
+                      prev: { type: [string, 'null'] }
+                      next: { type: [string, 'null'] }
+                    required:
+                      - first
+                      - last
+                      - prev
+                      - next
+                required:
+                  - data
+                  - meta
+                  - links
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        422:
+          $ref: '#/components/responses/ValidationException'
+        403:
+          $ref: '#/components/responses/AuthorizationException'
+    post:
+      operationId: v1.sales.writes
+      responses:
+        405:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    const: 'Sales are read-only.'
+                required:
+                  - message
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+  '/sales/{sale}':
+    get:
+      operationId: v1.sales.show
+      summary: 'Show one sale'
+      tags:
+        - Sales
+      parameters:
+        -
+          name: sale
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        200:
+          description: '`SaleResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    allOf:
+                      - { $ref: '#/components/schemas/SaleResource' }
+                      - { type: object, required: [office, status] }
+                required:
+                  - data
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        404:
+          $ref: '#/components/responses/ModelNotFoundException'
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+    post:
+      operationId: v1.sales.record-writes
+      parameters:
+        -
+          name: sale
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        405:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    const: 'Sales are read-only.'
+                required:
+                  - message
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+  /tasks:
+    get:
+      operationId: v1.tasks.index
+      summary: 'List tasks on leads the token can see'
+      tags:
+        - Tasks
+      parameters:
+        -
+          name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - created_at
+              - updated_at
+              - due_at
+        -
+          name: direction
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        -
+          name: open
+          in: query
+          schema:
+            type: boolean
+        -
+          name: due_before
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            format: date-time
+        -
+          name: assignee_id
+          in: query
+          schema:
+            type:
+              - integer
+              - 'null'
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: string
+                  meta:
+                    type: object
+                    properties:
+                      current_page: { type: integer }
+                      last_page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer }
+                    required:
+                      - current_page
+                      - last_page
+                      - per_page
+                      - total
+                  links:
+                    type: object
+                    properties:
+                      first: { type: string }
+                      last: { type: string }
+                      prev: { type: [string, 'null'] }
+                      next: { type: [string, 'null'] }
+                    required:
+                      - first
+                      - last
+                      - prev
+                      - next
+                required:
+                  - data
+                  - meta
+                  - links
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        422:
+          $ref: '#/components/responses/ValidationException'
+        403:
+          $ref: '#/components/responses/AuthorizationException'
+  '/tasks/{task}':
+    get:
+      operationId: v1.tasks.show
+      summary: 'Show one task'
+      tags:
+        - Tasks
+      parameters:
+        -
+          name: task
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        200:
+          description: '`TaskResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TaskResource'
+                required:
+                  - data
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+    patch:
+      operationId: v1.tasks.update
+      summary: 'Update a task. The model keeps the assignee unless the task still needs one'
+      tags:
+        - Tasks
+      parameters:
+        -
+          name: task
+          in: path
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UpdateTaskRequest'
+      responses:
+        200:
+          description: '`TaskResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TaskResource'
+                required:
+                  - data
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        422:
+          $ref: '#/components/responses/ValidationException'
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+    delete:
+      operationId: v1.tasks.destroy
+      summary: 'Delete a task'
+      tags:
+        - Tasks
+      parameters:
+        -
+          name: task
+          in: path
+          required: true
+          schema:
+            type: integer
+      responses:
+        204:
+          description: 'No content'
+        403:
+          description: 'An error'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                    examples:
+                      - ''
+                required:
+                  - message
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+  '/leads/{lead}/tasks':
+    get:
+      operationId: v1.leads.tasks.index
+      summary: 'List tasks for one lead'
+      tags:
+        - Tasks
+      parameters:
+        -
+          name: lead
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: per_page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 100
+        -
+          name: page
+          in: query
+          schema:
+            type: integer
+            minimum: 1
+        -
+          name: sort
+          in: query
+          schema:
+            type: string
+            enum:
+              - created_at
+              - updated_at
+              - due_at
+        -
+          name: direction
+          in: query
+          schema:
+            type: string
+            enum:
+              - asc
+              - desc
+        -
+          name: open
+          in: query
+          schema:
+            type: boolean
+        -
+          name: due_before
+          in: query
+          schema:
+            type:
+              - string
+              - 'null'
+            format: date-time
+        -
+          name: assignee_id
+          in: query
+          schema:
+            type:
+              - integer
+              - 'null'
+      responses:
+        200:
+          description: ''
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    type: string
+                  meta:
+                    type: object
+                    properties:
+                      current_page: { type: integer }
+                      last_page: { type: integer }
+                      per_page: { type: integer }
+                      total: { type: integer }
+                    required:
+                      - current_page
+                      - last_page
+                      - per_page
+                      - total
+                  links:
+                    type: object
+                    properties:
+                      first: { type: string }
+                      last: { type: string }
+                      prev: { type: [string, 'null'] }
+                      next: { type: [string, 'null'] }
+                    required:
+                      - first
+                      - last
+                      - prev
+                      - next
+                required:
+                  - data
+                  - meta
+                  - links
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        404:
+          $ref: '#/components/responses/ModelNotFoundException'
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        422:
+          $ref: '#/components/responses/ValidationException'
+        403:
+          $ref: '#/components/responses/AuthorizationException'
+    post:
+      operationId: v1.leads.tasks.store
+      summary: 'Create a task on a lead. Assignee rules on the task model still apply'
+      tags:
+        - Tasks
+      parameters:
+        -
+          name: lead
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          description: 'Optional key. The same user, path, body, and query replay the stored response for 24 hours.'
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/StoreTaskRequest'
+      responses:
+        201:
+          description: '`TaskResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TaskResource'
+                required:
+                  - data
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+        422:
+          $ref: '#/components/responses/ValidationException'
+        403:
+          $ref: '#/components/responses/AuthorizationException'
+  '/tasks/{task}/complete':
+    post:
+      operationId: v1.tasks.complete
+      summary: 'Mark a task complete. Reuses Task::complete()'
+      tags:
+        - Tasks
+      parameters:
+        -
+          name: task
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          description: 'Optional key. The same user, path, body, and query replay the stored response for 24 hours.'
+          schema:
+            type: string
+      responses:
+        200:
+          description: '`TaskResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TaskResource'
+                required:
+                  - data
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+  '/tasks/{task}/reopen':
+    post:
+      operationId: v1.tasks.reopen
+      summary: 'Reopen a completed task. Reuses Task::reopen()'
+      tags:
+        - Tasks
+      parameters:
+        -
+          name: task
+          in: path
+          required: true
+          schema:
+            type: integer
+        -
+          name: Idempotency-Key
+          in: header
+          description: 'Optional key. The same user, path, body, and query replay the stored response for 24 hours.'
+          schema:
+            type: string
+      responses:
+        200:
+          description: '`TaskResource`'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  data:
+                    $ref: '#/components/schemas/TaskResource'
+                required:
+                  - data
+        429:
+          description: 'Too many requests'
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  message:
+                    type: string
+                    description: 'Error overview.'
+                required:
+                  - message
+        401:
+          $ref: '#/components/responses/AuthenticationException'
+components:
+  securitySchemes:
+    http:
+      type: http
+      scheme: bearer
+      bearerFormat: 'Sanctum personal access token'
+  schemas:
+    ActivityResource:
+      type: object
+      properties:
+        id:
+          type: integer
+        lead_id:
+          type: integer
+        type:
+          type: string
+          enum:
+            - call
+            - email
+            - text
+            - meeting
+            - note
+        direction:
+          type:
+            - string
+            - 'null'
+          enum:
+            - out
+            - in
+            - null
+        body:
+          type: string
+        happened_at:
+          type: string
+          format: date-time
+        user:
+          type: object
+          properties:
+            id:
+              type:
+                - integer
+                - 'null'
+            name:
+              type:
+                - string
+                - 'null'
+          required:
+            - id
+            - name
+        meta:
+          type: object
+          additionalProperties:
+            type: string
+        created_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        updated_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+      required:
+        - id
+        - lead_id
+        - type
+        - direction
+        - body
+        - happened_at
+        - user
+        - meta
+        - created_at
+        - updated_at
+      title: ActivityResource
+    DuplicateLeadBehavior:
+      type: string
+      enum:
+        - reject
+        - skip
+        - update
+      title: DuplicateLeadBehavior
+    LeadActivityDirection:
+      type: string
+      enum:
+        - out
+        - in
+      title: LeadActivityDirection
+    LeadActivityType:
+      type: string
+      enum:
+        - call
+        - email
+        - text
+        - meeting
+        - note
+      title: LeadActivityType
+    LeadResource:
+      type: object
+      properties:
+        id:
+          type: integer
+        first_name:
+          type: string
+        last_name:
+          type: string
+        email:
+          type:
+            - string
+            - 'null'
+        phone:
+          type:
+            - string
+            - 'null'
+        type:
+          type: string
+          enum:
+            - seller
+            - buyer
+            - rental
+            - other
+        status:
+          $ref: '#/components/schemas/NamedLookupResource'
+        source:
+          $ref: '#/components/schemas/NamedLookupResource'
+        office:
+          $ref: '#/components/schemas/LocationResource'
+        agents:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+            required:
+              - id
+              - name
+        property_location:
+          type:
+            - string
+            - 'null'
+        property_type:
+          type:
+            - string
+            - 'null'
+        price_range:
+          type:
+            - string
+            - 'null'
+        bedrooms:
+          type:
+            - integer
+            - 'null'
+        bathrooms:
+          type:
+            - string
+            - 'null'
+        garage:
+          type:
+            - boolean
+            - 'null'
+        pool:
+          type:
+            - boolean
+            - 'null'
+        notes:
+          type:
+            - string
+            - 'null'
+        email_opt_out_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        assigned_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        created_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        updated_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        deleted_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        activities:
+          type: array
+          items:
+            $ref: '#/components/schemas/ActivityResource'
+        tasks:
+          type: array
+          items:
+            $ref: '#/components/schemas/TaskResource'
+        sale:
+          anyOf:
+            -
+              $ref: '#/components/schemas/SaleResource'
+            -
+              type: 'null'
+      required:
+        - id
+        - first_name
+        - last_name
+        - email
+        - phone
+        - type
+        - property_location
+        - property_type
+        - price_range
+        - bedrooms
+        - bathrooms
+        - garage
+        - pool
+        - notes
+        - email_opt_out_at
+        - assigned_at
+        - created_at
+        - updated_at
+      title: LeadResource
+    LocationResource:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        address:
+          type:
+            - string
+            - 'null'
+        agents_see_own_leads_only:
+          type: boolean
+      required:
+        - id
+        - name
+        - address
+        - agents_see_own_leads_only
+      title: LocationResource
+    MeResource:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        email:
+          type: string
+        role:
+          type: string
+          enum:
+            - agent
+            - office_manager
+            - broker
+            - super_admin
+        office:
+          anyOf:
+            -
+              $ref: '#/components/schemas/LocationResource'
+            -
+              type: 'null'
+        abilities:
+          type: array
+          items: []
+        location_id:
+          type:
+            - integer
+            - 'null'
+        token:
+          type: object
+          properties:
+            name:
+              type:
+                - string
+                - 'null'
+            is_integration:
+              type: boolean
+            location_id:
+              type:
+                - integer
+                - 'null'
+          required:
+            - name
+            - is_integration
+            - location_id
+      required:
+        - id
+        - name
+        - email
+        - role
+        - abilities
+        - location_id
+        - token
+      title: MeResource
+    NamedLookupResource:
+      type: object
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        slug:
+          type: string
+      required:
+        - id
+        - name
+        - slug
+      title: NamedLookupResource
+    SaleResource:
+      type: object
+      properties:
+        id:
+          type: integer
+        lead_id:
+          type: integer
+        office:
+          $ref: '#/components/schemas/LocationResource'
+        status:
+          $ref: '#/components/schemas/NamedLookupResource'
+        type:
+          type: string
+          enum:
+            - seller
+            - buyer
+            - rental
+            - other
+        address:
+          type: object
+          properties:
+            street:
+              type: string
+            city:
+              type: string
+            state:
+              type: string
+            postal_code:
+              type: string
+          required:
+            - street
+            - city
+            - state
+            - postal_code
+        price:
+          type: string
+        commission_percentage:
+          type: string
+        gross_commission:
+          type: string
+        brokerage_fee:
+          type: string
+        expected_close_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        closed_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        agents:
+          type: array
+          items:
+            type: object
+            properties:
+              id:
+                type: integer
+              name:
+                type: string
+              commission_percent:
+                type:
+                  - string
+                  - 'null'
+              net_commission:
+                type:
+                  - string
+                  - 'null'
+            required:
+              - id
+              - name
+              - commission_percent
+              - net_commission
+        created_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        updated_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+      required:
+        - id
+        - lead_id
+        - type
+        - address
+        - price
+        - commission_percentage
+        - gross_commission
+        - brokerage_fee
+        - expected_close_at
+        - closed_at
+        - created_at
+        - updated_at
+      title: SaleResource
+    SaleType:
+      type: string
+      enum:
+        - seller
+        - buyer
+        - rental
+        - other
+      title: SaleType
+    StoreActivityRequest:
+      type: object
+      properties:
+        type:
+          $ref: '#/components/schemas/LeadActivityType'
+        body:
+          type: string
+          maxLength: 10000
+        happened_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        direction:
+          anyOf:
+            -
+              $ref: '#/components/schemas/LeadActivityDirection'
+            -
+              type: 'null'
+        meta:
+          type: object
+          properties:
+            subject:
+              type:
+                - string
+                - 'null'
+              maxLength: 255
+            status:
+              type:
+                - string
+                - 'null'
+              maxLength: 255
+      required:
+        - type
+        - body
+      title: StoreActivityRequest
+    StoreLeadRequest:
+      type: object
+      properties:
+        first_name:
+          type: string
+          maxLength: 255
+        last_name:
+          type: string
+          maxLength: 255
+        email:
+          type:
+            - string
+            - 'null'
+          format: email
+          maxLength: 255
+        phone:
+          type:
+            - string
+            - 'null'
+          maxLength: 50
+        type:
+          $ref: '#/components/schemas/SaleType'
+        lead_status_id:
+          type: integer
+        lead_source_id:
+          type: integer
+        location_id:
+          type:
+            - integer
+            - 'null'
+        agents:
+          type: array
+          items:
+            type: integer
+          uniqueItems: true
+        property_location:
+          type:
+            - string
+            - 'null'
+          maxLength: 255
+        property_type:
+          type:
+            - string
+            - 'null'
+          maxLength: 255
+        price_range:
+          type:
+            - string
+            - 'null'
+          maxLength: 255
+        bedrooms:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          maximum: 99
+        bathrooms:
+          type:
+            - number
+            - 'null'
+          minimum: 0
+          maximum: 99
+        garage:
+          type:
+            - boolean
+            - 'null'
+        pool:
+          type:
+            - boolean
+            - 'null'
+        notes:
+          type:
+            - string
+            - 'null'
+          maxLength: 10000
+        on_duplicate:
+          $ref: '#/components/schemas/DuplicateLeadBehavior'
+        include:
+          type:
+            - string
+            - 'null'
+          maxLength: 255
+      required:
+        - first_name
+        - last_name
+        - type
+        - lead_status_id
+        - lead_source_id
+      title: StoreLeadRequest
+    StoreTaskRequest:
+      type: object
+      properties:
+        lead_id:
+          type: integer
+        sale_id:
+          type:
+            - integer
+            - 'null'
+        user_id:
+          type:
+            - integer
+            - 'null'
+        type:
+          $ref: '#/components/schemas/TaskType'
+        due_at:
+          type: string
+          format: date-time
+        notes:
+          type:
+            - string
+            - 'null'
+          maxLength: 10000
+      required:
+        - type
+        - due_at
+      title: StoreTaskRequest
+    TaskResource:
+      type: object
+      properties:
+        id:
+          type: integer
+        lead_id:
+          type: integer
+        sale_id:
+          type:
+            - integer
+            - 'null'
+        type:
+          type: string
+          enum:
+            - call
+            - email
+            - text
+        due_at:
+          type: string
+          format: date-time
+        notes:
+          type:
+            - string
+            - 'null'
+        completed_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        needs_admin_assignment:
+          type: boolean
+        assignee:
+          type: object
+          properties:
+            id:
+              type: integer
+            name:
+              type: string
+          required:
+            - id
+            - name
+        created_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+        updated_at:
+          type:
+            - string
+            - 'null'
+          format: date-time
+      required:
+        - id
+        - lead_id
+        - sale_id
+        - type
+        - due_at
+        - notes
+        - completed_at
+        - needs_admin_assignment
+        - created_at
+        - updated_at
+      title: TaskResource
+    TaskType:
+      type: string
+      enum:
+        - call
+        - email
+        - text
+      title: TaskType
+    UpdateActivityRequest:
+      type: object
+      properties:
+        type:
+          $ref: '#/components/schemas/LeadActivityType'
+        body:
+          type: string
+          maxLength: 10000
+        happened_at:
+          type: string
+          format: date-time
+        direction:
+          anyOf:
+            -
+              $ref: '#/components/schemas/LeadActivityDirection'
+            -
+              type: 'null'
+        meta:
+          type: object
+          properties:
+            subject:
+              type:
+                - string
+                - 'null'
+              maxLength: 255
+            status:
+              type:
+                - string
+                - 'null'
+              maxLength: 255
+      title: UpdateActivityRequest
+    UpdateLeadRequest:
+      type: object
+      properties:
+        first_name:
+          type: string
+          maxLength: 255
+        last_name:
+          type: string
+          maxLength: 255
+        email:
+          type:
+            - string
+            - 'null'
+          format: email
+          maxLength: 255
+        phone:
+          type:
+            - string
+            - 'null'
+          maxLength: 50
+        type:
+          $ref: '#/components/schemas/SaleType'
+        lead_status_id:
+          type: integer
+        lead_source_id:
+          type: integer
+        location_id:
+          type:
+            - integer
+            - 'null'
+        agents:
+          type: array
+          items:
+            type: integer
+          uniqueItems: true
+        property_location:
+          type:
+            - string
+            - 'null'
+          maxLength: 255
+        property_type:
+          type:
+            - string
+            - 'null'
+          maxLength: 255
+        price_range:
+          type:
+            - string
+            - 'null'
+          maxLength: 255
+        bedrooms:
+          type:
+            - integer
+            - 'null'
+          minimum: 0
+          maximum: 99
+        bathrooms:
+          type:
+            - number
+            - 'null'
+          minimum: 0
+          maximum: 99
+        garage:
+          type:
+            - boolean
+            - 'null'
+        pool:
+          type:
+            - boolean
+            - 'null'
+        notes:
+          type:
+            - string
+            - 'null'
+          maxLength: 10000
+        include:
+          type:
+            - string
+            - 'null'
+          maxLength: 255
+      title: UpdateLeadRequest
+    UpdateTaskRequest:
+      type: object
+      properties:
+        sale_id:
+          type:
+            - integer
+            - 'null'
+        user_id:
+          type:
+            - integer
+            - 'null'
+        type:
+          $ref: '#/components/schemas/TaskType'
+        due_at:
+          type: string
+          format: date-time
+        notes:
+          type:
+            - string
+            - 'null'
+          maxLength: 10000
+      title: UpdateTaskRequest
+  responses:
+    AuthenticationException:
+      description: Unauthenticated
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+                description: 'Error overview.'
+            required:
+              - message
+    ValidationException:
+      description: 'Validation error'
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+                description: 'Errors overview.'
+              errors:
+                type: object
+                description: 'A detailed description of each field that failed validation.'
+                additionalProperties:
+                  type: array
+                  items:
+                    type: string
+            required:
+              - message
+              - errors
+    AuthorizationException:
+      description: 'Authorization error'
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+                description: 'Error overview.'
+            required:
+              - message
+    ModelNotFoundException:
+      description: 'Not found'
+      content:
+        application/json:
+          schema:
+            type: object
+            properties:
+              message:
+                type: string
+                description: 'Error overview.'
+            required:
+              - message
