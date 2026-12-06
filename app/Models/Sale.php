@@ -6,6 +6,7 @@ use App\Enums\ActionPlanEndReason;
 use App\Enums\BrokerageFeeType;
 use App\Enums\SaleType;
 use App\Support\ActionPlanEnroller;
+use App\Support\SaleMilestoneScheduler;
 use Carbon\CarbonInterface;
 use Database\Factories\SaleFactory;
 use Illuminate\Database\Eloquent\Attributes\Fillable;
@@ -32,6 +33,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
     'brokerage_fee',
     'closed_at',
     'expected_close_at',
+    'contracted_at',
 ])]
 class Sale extends Model
 {
@@ -51,6 +53,7 @@ class Sale extends Model
             'brokerage_fee' => 'decimal:2',
             'closed_at' => 'date',
             'expected_close_at' => 'date',
+            'contracted_at' => 'date',
         ];
     }
 
@@ -96,6 +99,14 @@ class Sale extends Model
             $sale->agentAssignments()->get()->each(
                 fn (SaleUser $assignment): bool => $assignment->save(),
             );
+        });
+
+        static::saved(function (Sale $sale): void {
+            if (! $sale->wasRecentlyCreated && ! $sale->wasChanged(['contracted_at', 'expected_close_at', 'sale_status_id'])) {
+                return;
+            }
+
+            app(SaleMilestoneScheduler::class)->sync($sale);
         });
 
         static::deleting(function (Sale $sale): void {
@@ -186,6 +197,55 @@ class Sale extends Model
     public function tasks(): HasMany
     {
         return $this->hasMany(Task::class);
+    }
+
+    /**
+     * @return HasMany<SaleMilestone, $this>
+     */
+    public function milestones(): HasMany
+    {
+        return $this->hasMany(SaleMilestone::class)->orderBy('sort_order')->orderBy('id');
+    }
+
+    /**
+     * @return HasMany<Showing, $this>
+     */
+    public function showings(): HasMany
+    {
+        return $this->hasMany(Showing::class);
+    }
+
+    public function isPending(): bool
+    {
+        return $this->statusSlug() === 'pending';
+    }
+
+    public function statusSlug(): ?string
+    {
+        if ($this->wasChanged('sale_status_id')) {
+            $this->unsetRelation('status');
+        }
+
+        $this->loadMissing('status');
+
+        return $this->status?->slug;
+    }
+
+    public function primaryAgent(): ?User
+    {
+        $assignment = $this->agentAssignments()
+            ->orderByDesc('commission_percent')
+            ->orderBy('id')
+            ->first();
+
+        return $assignment?->user;
+    }
+
+    public function formattedAddress(): string
+    {
+        return collect([$this->street_address, $this->city, $this->state, $this->postal_code])
+            ->filter(fn (mixed $part): bool => filled($part))
+            ->implode(', ');
     }
 
     /**

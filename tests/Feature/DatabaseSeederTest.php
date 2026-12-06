@@ -3,6 +3,7 @@
 namespace Tests\Feature;
 
 use App\Enums\AnalyticsPeriod;
+use App\Enums\TaskType;
 use App\Enums\UserRole;
 use App\Filament\Widgets\MyTasksTable;
 use App\Filament\Widgets\PendingPipelineForecastChart;
@@ -13,9 +14,12 @@ use App\Models\LeadActivity;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
 use App\Models\Location;
+use App\Models\MilestoneTemplate;
 use App\Models\Sale;
 use App\Models\SaleDocument;
+use App\Models\SaleMilestone;
 use App\Models\SaleStatus;
+use App\Models\Showing;
 use App\Models\Task;
 use App\Models\User;
 use Carbon\CarbonInterface;
@@ -171,10 +175,10 @@ class DatabaseSeederTest extends TestCase
         $today = now()->toDateString();
 
         $this->assertCount(11, $agents);
-        $this->assertSame(66, Task::query()->whereNull('action_plan_enrollment_id')->count());
+        $this->assertSame(66, Task::query()->whereNull('action_plan_enrollment_id')->where('type', '!=', TaskType::Milestone)->count());
 
         foreach ($agents as $agent) {
-            $regular = $agent->tasks()->whereNull('action_plan_enrollment_id');
+            $regular = $agent->tasks()->whereNull('action_plan_enrollment_id')->where('type', '!=', TaskType::Milestone);
 
             $this->assertSame(6, (clone $regular)->count(), $agent->email);
             $this->assertSame(
@@ -248,11 +252,11 @@ class DatabaseSeederTest extends TestCase
             Lead::query()->visibleTo($westsideAgent)->count(),
         );
 
-        $this->assertSame(6, Task::query()->visibleTo($demo)->whereNull('action_plan_enrollment_id')->count());
-        $this->assertSame(36, Task::query()->visibleTo($downtownAdmin)->whereNull('action_plan_enrollment_id')->count());
-        $this->assertSame(30, Task::query()->visibleTo($westsideAdmin)->count());
-        $this->assertSame(66, Task::query()->visibleTo($superAdmin)->whereNull('action_plan_enrollment_id')->count());
-        $this->assertSame(66, Task::query()->visibleTo($broker)->whereNull('action_plan_enrollment_id')->count());
+        $this->assertSame(6, Task::query()->visibleTo($demo)->whereNull('action_plan_enrollment_id')->where('type', '!=', TaskType::Milestone)->count());
+        $this->assertSame(36, Task::query()->visibleTo($downtownAdmin)->whereNull('action_plan_enrollment_id')->where('type', '!=', TaskType::Milestone)->count());
+        $this->assertSame(30, Task::query()->visibleTo($westsideAdmin)->where('type', '!=', TaskType::Milestone)->count());
+        $this->assertSame(66, Task::query()->visibleTo($superAdmin)->whereNull('action_plan_enrollment_id')->where('type', '!=', TaskType::Milestone)->count());
+        $this->assertSame(66, Task::query()->visibleTo($broker)->whereNull('action_plan_enrollment_id')->where('type', '!=', TaskType::Milestone)->count());
         $this->assertSame(0, $superAdmin->tasks()->count());
 
         $planTasks = $demo->tasks()->whereNotNull('action_plan_enrollment_id');
@@ -269,6 +273,80 @@ class DatabaseSeederTest extends TestCase
             ->assertSee('Due today')
             ->assertSee('Plan: New buyer 14-day')
             ->assertSee('Plan: Contacted check-in');
+    }
+
+    public function test_seeded_offices_have_milestone_templates_demo_milestones_and_a_showing(): void
+    {
+        $this->fakeSaleDocumentDisk();
+
+        $this->travelTo('2026-10-11 15:00:00');
+
+        $this->seed();
+
+        $downtown = Location::query()->where('name', 'Downtown')->firstOrFail();
+        $westside = Location::query()->where('name', 'Westside')->firstOrFail();
+
+        foreach ([$downtown, $westside] as $office) {
+            $template = MilestoneTemplate::query()
+                ->where('location_id', $office->id)
+                ->where('is_default', true)
+                ->first();
+
+            $this->assertNotNull($template, $office->name);
+            $this->assertSame(
+                [
+                    'under_contract' => 0,
+                    'inspection' => 10,
+                    'appraisal' => 14,
+                    'financing' => 21,
+                    'clear_to_close' => -3,
+                    'closing' => 0,
+                ],
+                $template->steps()->orderBy('sort_order')->pluck('offset_days', 'slug')->all(),
+            );
+        }
+
+        $demo = User::query()->where('email', 'demo@example.com')->firstOrFail();
+        $today = now()->toDateString();
+        $thisWeekEnd = now()->copy()->endOfWeek()->toDateString();
+        $nextWeekStart = now()->copy()->startOfWeek()->addWeek()->toDateString();
+        $nextWeekEnd = now()->copy()->startOfWeek()->addWeek()->endOfWeek()->toDateString();
+
+        $demoPending = Sale::query()->pending()->assignedTo($demo)->get();
+
+        $this->assertTrue($demoPending->contains(fn (Sale $sale): bool => $sale->milestones()->exists()));
+        $this->assertTrue($demoPending->contains(
+            fn (Sale $sale): bool => $sale->expected_close_at?->toDateString() >= $today
+                && $sale->expected_close_at?->toDateString() <= $thisWeekEnd,
+        ));
+        $this->assertTrue($demoPending->contains(
+            fn (Sale $sale): bool => $sale->expected_close_at?->toDateString() >= $nextWeekStart
+                && $sale->expected_close_at?->toDateString() <= $nextWeekEnd,
+        ));
+        $this->assertTrue(
+            SaleMilestone::query()
+                ->whereIn('sale_id', $demoPending->modelKeys())
+                ->whereIn('slug', ['inspection', 'financing'])
+                ->where('status', 'open')
+                ->whereDate('due_on', '<', $today)
+                ->exists(),
+        );
+        $this->assertTrue(
+            Showing::query()->where('user_id', $demo->id)->where('starts_at', '>', now())->exists(),
+        );
+        $this->assertSame(
+            0,
+            Showing::query()->where('user_id', $demo->id)->where(function ($query): void {
+                $query->whereNull('address')->orWhere('address', '');
+            })->count(),
+        );
+
+        $broker = User::query()->where('email', 'broker@example.com')->firstOrFail();
+        $closedSale = $broker->sales()->firstOrFail();
+
+        $this->assertSame(6, $closedSale->milestones()->count());
+        $this->assertSame(0, $closedSale->milestones()->where('status', '!=', 'completed')->count());
+        $this->assertNull($closedSale->expected_close_at);
     }
 
     /**

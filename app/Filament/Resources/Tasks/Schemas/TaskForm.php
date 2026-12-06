@@ -6,6 +6,7 @@ use App\Enums\TaskType;
 use App\Enums\UserRole;
 use App\Models\Lead;
 use App\Models\Sale;
+use App\Models\Task;
 use App\Models\User;
 use App\Support\FreeText;
 use Closure;
@@ -162,12 +163,26 @@ class TaskForm
                         },
                     ]),
                 Select::make('type')
-                    ->options(TaskType::class)
-                    ->required(),
+                    ->options(function (?Task $record): array {
+                        $options = TaskType::followUpOptions();
+
+                        if ($record instanceof Task && $record->type === TaskType::Milestone) {
+                            $options[TaskType::Milestone->value] = (string) $record->type->getLabel();
+                        }
+
+                        return $options;
+                    })
+                    ->disabled(fn (?Task $record): bool => $record?->type === TaskType::Milestone)
+                    ->dehydrated(fn (?Task $record): bool => ! ($record instanceof Task && $record->type === TaskType::Milestone))
+                    ->required(fn (?Task $record): bool => ! ($record instanceof Task && $record->type === TaskType::Milestone)),
                 DateTimePicker::make('due_at')
                     ->label('Due')
                     ->seconds(false)
-                    ->required(),
+                    ->time(fn (?Task $record): bool => $record?->type !== TaskType::Milestone)
+                    ->displayFormat(fn (?Task $record): string => $record?->type === TaskType::Milestone ? 'M j, Y' : 'M j, Y H:i')
+                    ->disabled(fn (?Task $record): bool => $record?->type === TaskType::Milestone)
+                    ->dehydrated(fn (?Task $record): bool => ! ($record instanceof Task && $record->type === TaskType::Milestone))
+                    ->required(fn (?Task $record): bool => ! ($record instanceof Task && $record->type === TaskType::Milestone)),
                 Textarea::make('notes')
                     ->rows(4)
                     ->maxLength(FreeText::MAX_LENGTH),

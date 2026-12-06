@@ -66,6 +66,11 @@ class SalesTable
                     ->date()
                     ->sortable()
                     ->toggleable(),
+                TextColumn::make('contracted_at')
+                    ->label('Contract date')
+                    ->date()
+                    ->sortable()
+                    ->toggleable(isToggledHiddenByDefault: true),
                 TextColumn::make('expected_close_at')
                     ->label('Expected close')
                     ->date()

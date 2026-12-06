@@ -106,7 +106,7 @@ enum AnalyticsPeriod: string
     }
 
     /**
-     * Inclusive dates for pending-pipeline forecasting.
+     * Inclusive dates for the pipeline forecast.
      *
      * Open periods (month / quarter / YTD) extend through the end of that
      * calendar unit so coaches can see expected closes still ahead.
