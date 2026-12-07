@@ -15,6 +15,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
 class TaskResource extends Resource
@@ -81,6 +82,39 @@ class TaskResource extends Resource
         $name = $record->lead?->full_name;
 
         return $name === null ? $type : "{$type} for {$name}";
+    }
+
+    /**
+     * Search the lead's name and the task notes. The id is not a search field.
+     *
+     * @return array<int, string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return [
+            'notes',
+            'lead.first_name',
+            'lead.last_name',
+        ];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        if (! $record instanceof Task || $record->due_at === null) {
+            return [];
+        }
+
+        return [
+            'Due' => $record->due_at->format('M j, Y'),
+        ];
+    }
+
+    public static function getGlobalSearchEloquentQuery(): Builder
+    {
+        return parent::getGlobalSearchEloquentQuery()->with('lead');
     }
 
     public static function getPages(): array

@@ -4,21 +4,34 @@ namespace App\Filament\Resources\Leads\Pages;
 
 use App\Filament\Pages\ImportLeads;
 use App\Filament\Resources\Leads\LeadResource;
+use App\Filament\Resources\Leads\Pages\Concerns\InteractsWithSavedLists;
 use App\Models\Lead;
 use Filament\Actions\Action;
 use Filament\Actions\CreateAction;
 use Filament\Resources\Pages\ListRecords;
 use Filament\Schemas\Components\Tabs\Tab;
 use Filament\Support\Icons\Heroicon;
+use Filament\Tables\Table;
 use Illuminate\Database\Eloquent\Builder;
 
 class ListLeads extends ListRecords
 {
+    use InteractsWithSavedLists;
+
     protected static string $resource = LeadResource::class;
+
+    public function table(Table $table): Table
+    {
+        return parent::table($table)
+            ->persistFiltersInSession()
+            ->persistSearchInSession()
+            ->persistSortInSession();
+    }
 
     protected function getHeaderActions(): array
     {
         return [
+            ...$this->savedListHeaderActions(),
             Action::make('import')
                 ->label('Import')
                 ->icon(Heroicon::OutlinedArrowUpTray)

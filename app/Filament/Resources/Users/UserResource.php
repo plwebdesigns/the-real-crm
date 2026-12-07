@@ -14,6 +14,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Database\Eloquent\Model;
 use UnitEnum;
 
 class UserResource extends Resource
@@ -35,6 +36,28 @@ class UserResource extends Resource
     protected static ?string $pluralModelLabel = 'agents';
 
     protected static ?string $recordTitleAttribute = 'name';
+
+    /**
+     * @return array<int, string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return ['name', 'email'];
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        if (! $record instanceof User || ! filled($record->email)) {
+            return [];
+        }
+
+        return [
+            'Email' => (string) $record->email,
+        ];
+    }
 
     public static function form(Schema $schema): Schema
     {

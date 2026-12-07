@@ -20,6 +20,7 @@ use Filament\Resources\Resource;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Table;
+use Illuminate\Contracts\Support\Htmlable;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Model;
 
@@ -38,6 +39,85 @@ class LeadResource extends Resource
     public static function getRecordTitle(?Model $record): ?string
     {
         return $record instanceof Lead ? $record->getFullNameAttribute() : null;
+    }
+
+    /**
+     * @return array<int, string>
+     */
+    public static function getGloballySearchableAttributes(): array
+    {
+        return [
+            'first_name',
+            'last_name',
+            'email',
+            'phone',
+            'phone_digits',
+            'location',
+        ];
+    }
+
+    public static function getGlobalSearchResultTitle(Model $record): string|Htmlable
+    {
+        return $record instanceof Lead ? $record->getFullNameAttribute() : parent::getGlobalSearchResultTitle($record);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public static function getGlobalSearchResultDetails(Model $record): array
+    {
+        if (! $record instanceof Lead) {
+            return [];
+        }
+
+        $details = [];
+        $status = $record->status?->name;
+
+        if (is_string($status) && $status !== '') {
+            $details['Status'] = $status;
+        }
+
+        if (filled($record->email)) {
+            $details['Email'] = (string) $record->email;
+        } elseif (filled($record->phone)) {
+            $details['Phone'] = (string) $record->phone;
+        }
+
+        $user = auth()->user();
+
+        if ($user instanceof User && $user->seesAllOffices()) {
+            $office = $record->office?->name;
+
+            if (is_string($office) && $office !== '') {
+                $details['Office'] = $office;
+            }
+        }
+
+        return $details;
+    }
+
+    public static function getGlobalSearchEloquentQuery(): Builder
+    {
+        return parent::getGlobalSearchEloquentQuery()->with(['status', 'office']);
+    }
+
+    protected static function applyGlobalSearchAttributeConstraints(Builder $query, string $search): void
+    {
+        $digits = Lead::normalizePhone($search);
+        $formattedPhone = is_string($digits)
+            && $digits !== $search
+            && preg_match('/\p{L}/u', $search) !== 1;
+
+        if (! $formattedPhone) {
+            parent::applyGlobalSearchAttributeConstraints($query, $search);
+
+            return;
+        }
+
+        $query->where(function (Builder $query) use ($search, $digits): void {
+            parent::applyGlobalSearchAttributeConstraints($query, $search);
+            $query->orWhere($query->qualifyColumn('phone_digits'), 'like', '%'.$digits.'%');
+        });
     }
 
     /**
