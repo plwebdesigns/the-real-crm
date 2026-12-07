@@ -317,4 +317,116 @@ class SavedLeadListTest extends TestCase
 
         $this->assertSame(2, SavedList::query()->where('name', 'Hot')->where('is_shared', true)->count());
     }
+
+    public function test_a_manager_can_delete_a_shared_list_in_their_office(): void
+    {
+        $downtown = Location::factory()->create();
+        $westside = Location::factory()->create();
+        $owner = User::factory()->officeManager()->for($downtown)->create();
+        $manager = User::factory()->officeManager()->for($downtown)->create();
+        $outsider = User::factory()->officeManager()->for($westside)->create();
+        $lead = Lead::factory()->recycle($downtown)->create();
+        $list = SavedList::factory()->for($owner)->shared()->create([
+            'location_id' => $downtown->id,
+            'name' => 'Shared pipeline',
+        ]);
+
+        Livewire::actingAs($outsider)
+            ->test(ListLeads::class)
+            ->assertActionHidden('deleteSavedList');
+
+        Livewire::actingAs($manager)
+            ->test(ListLeads::class)
+            ->callAction('deleteSavedList', [
+                'saved_list_id' => $list->id,
+            ])
+            ->assertNotified('Deleted saved list "Shared pipeline".');
+
+        $this->assertModelMissing($list);
+        $this->assertModelExists($lead);
+    }
+
+    public function test_saved_list_name_and_payload_are_limited(): void
+    {
+        $location = Location::factory()->create();
+        $manager = User::factory()->officeManager()->for($location)->create();
+        $status = LeadStatus::factory()->create();
+
+        Livewire::actingAs($manager)
+            ->test(ListLeads::class)
+            ->callAction('saveSavedList', [
+                'name' => str_repeat('a', 101),
+            ])
+            ->assertHasActionErrors(['name']);
+
+        $this->assertSame(0, SavedList::query()->count());
+
+        $longSearch = str_repeat('b', 300);
+
+        Livewire::actingAs($manager)
+            ->test(ListLeads::class)
+            ->set('tableSearch', $longSearch)
+            ->set('tableFilters', [
+                'lead_status_id' => ['value' => $status->id],
+                'not_a_filter' => ['value' => 'drop me'],
+            ])
+            ->callAction('saveSavedList', [
+                'name' => 'Bounded',
+            ])
+            ->assertHasNoActionErrors();
+
+        $payload = SavedList::query()->firstOrFail()->payload;
+
+        $this->assertSame(SavedList::MaxSearchLength, strlen($payload['search']));
+        $this->assertArrayHasKey('lead_status_id', $payload['filters']);
+        $this->assertArrayNotHasKey('not_a_filter', $payload['filters']);
+        $this->assertNull(SavedList::sanitizePayload([
+            'filters' => ['lead_status_id' => ['value' => str_repeat('c', 9000)]],
+            'tab' => null,
+            'search' => '',
+            'sort' => null,
+        ], ['lead_status_id'], ['all'], ['first_name']));
+    }
+
+    public function test_a_duplicate_name_race_is_reported_as_a_validation_error(): void
+    {
+        $location = Location::factory()->create();
+        $agent = User::factory()->for($location)->create();
+        $raced = false;
+
+        SavedList::creating(function (SavedList $list) use (&$raced): void {
+            if ($raced || $list->name !== 'Race') {
+                return;
+            }
+
+            $raced = true;
+
+            SavedList::withoutEvents(function () use ($list): void {
+                $duplicate = new SavedList;
+                $duplicate->forceFill([
+                    'user_id' => $list->user_id,
+                    'location_id' => null,
+                    'resource' => SavedList::ResourceLeads,
+                    'name' => $list->name,
+                    'name_scope' => SavedList::nameScopeFor(false, (int) $list->user_id, null),
+                    'is_shared' => false,
+                    'payload' => [
+                        'filters' => [],
+                        'tab' => null,
+                        'search' => '',
+                        'sort' => null,
+                    ],
+                ])->save();
+            });
+        });
+
+        Livewire::actingAs($agent)
+            ->test(ListLeads::class)
+            ->callAction('saveSavedList', [
+                'name' => 'Race',
+            ])
+            ->assertHasActionErrors(['name' => 'You already have a list with this name.']);
+
+        $this->assertSame(1, SavedList::query()->count());
+    }
 }

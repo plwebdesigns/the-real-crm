@@ -87,6 +87,20 @@ class LeadBulkActionTest extends TestCase
         $this->assertSame(0, $theirs->activities()->count());
     }
 
+    public function test_select_all_modal_subtracts_deselected_leads(): void
+    {
+        $location = Location::factory()->create();
+        $manager = User::factory()->officeManager()->for($location)->create();
+        $leads = Lead::factory()->count(3)->recycle($location)->create();
+
+        Livewire::actingAs($manager)
+            ->test(ListLeads::class)
+            ->set('isTrackingDeselectedTableRecords', true)
+            ->set('deselectedTableRecords', [(string) $leads->first()->getKey()])
+            ->mountTableBulkAction('changeStatus', [])
+            ->assertMountedActionModalSee('This changes the status of 2 selected leads.');
+    }
+
     public function test_change_status_modal_counts_the_selected_leads(): void
     {
         $location = Location::factory()->create();

@@ -15,6 +15,8 @@ use Filament\Schemas\Components\Utilities\Get;
 use Filament\Schemas\Schema;
 use Filament\Support\Icons\Heroicon;
 use Filament\Tables\Columns\Column;
+use Illuminate\Database\Eloquent\Builder;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Support\Str;
 use Illuminate\Validation\ValidationException;
 
@@ -45,7 +47,7 @@ trait InteractsWithSavedLists
                 TextInput::make('name')
                     ->label('Name')
                     ->required()
-                    ->maxLength(100),
+                    ->maxLength(SavedList::MaxNameLength),
                 Toggle::make('is_shared')
                     ->label(fn (): string => auth()->user()?->seesAllOffices() ? 'Share with an office' : 'Share with my office')
                     ->visible(fn (): bool => $this->canShareSavedLists())
@@ -68,6 +70,10 @@ trait InteractsWithSavedLists
 
                 if ($name === '') {
                     $this->failSavedList($schema, 'name', 'Enter a name for this list.');
+                }
+
+                if (mb_strlen($name) > SavedList::MaxNameLength) {
+                    $this->failSavedList($schema, 'name', 'The name must be '.SavedList::MaxNameLength.' characters or fewer.');
                 }
 
                 $shared = (bool) ($data['is_shared'] ?? false);
@@ -99,17 +105,33 @@ trait InteractsWithSavedLists
                     );
                 }
 
-                SavedList::query()->create([
-                    'user_id' => $user->id,
-                    'location_id' => $locationId,
-                    'resource' => SavedList::ResourceLeads,
-                    'name' => $name,
-                    'is_shared' => $shared,
-                    'payload' => $this->captureSavedListPayload(),
-                ]);
+                $payload = $this->captureSavedListPayload();
+
+                if ($payload === null) {
+                    $this->failSavedList($schema, 'name', 'This list is too large to save.');
+                }
+
+                try {
+                    SavedList::query()->create([
+                        'user_id' => $user->id,
+                        'location_id' => $locationId,
+                        'resource' => SavedList::ResourceLeads,
+                        'name' => $name,
+                        'is_shared' => $shared,
+                        'payload' => $payload,
+                    ]);
+                } catch (UniqueConstraintViolationException) {
+                    $this->failSavedList(
+                        $schema,
+                        'name',
+                        $shared
+                            ? 'This office already has a shared list with this name.'
+                            : 'You already have a list with this name.',
+                    );
+                }
 
                 Notification::make()
-                    ->title('Saved list "'.$name.'".')
+                    ->title('Saved list "'.e($name).'".')
                     ->success()
                     ->send();
             });
@@ -140,7 +162,7 @@ trait InteractsWithSavedLists
                 $this->applySavedList($list);
 
                 Notification::make()
-                    ->title('Opened "'.$list->name.'".')
+                    ->title('Opened "'.e($list->name).'".')
                     ->success()
                     ->send();
             });
@@ -155,46 +177,48 @@ trait InteractsWithSavedLists
             ->modalHeading('Delete saved list')
             ->modalDescription('This deletes the saved list. It does not delete any leads.')
             ->modalSubmitActionLabel('Delete list')
-            ->visible(fn (): bool => SavedList::query()
-                ->where('user_id', auth()->id())
-                ->where('resource', SavedList::ResourceLeads)
-                ->exists())
+            ->visible(fn (): bool => $this->deletableSavedLists()->exists())
             ->schema([
                 Select::make('saved_list_id')
                     ->label('List')
-                    ->options(fn (): array => $this->ownedSavedListOptions())
+                    ->options(fn (): array => $this->deletableSavedListOptions())
                     ->searchable()
                     ->required(),
             ])
             ->action(function (array $data, Schema $schema): void {
                 $user = $this->savedListActor();
-                $list = $this->findVisibleSavedList($user, $data['saved_list_id'] ?? null);
+                $list = $this->findDeletableSavedList($user, $data['saved_list_id'] ?? null);
 
                 if (! $list instanceof SavedList || ! $user->can('delete', $list)) {
-                    $this->failSavedList($schema, 'saved_list_id', 'You can only delete a list you saved.');
+                    $this->failSavedList($schema, 'saved_list_id', 'You cannot delete this list.');
                 }
 
                 $name = $list->name;
                 $list->delete();
 
                 Notification::make()
-                    ->title('Deleted saved list "'.$name.'".')
+                    ->title('Deleted saved list "'.e($name).'".')
                     ->success()
                     ->send();
             });
     }
 
     /**
-     * @return array<string, mixed>
+     * @return array{filters: array<string, mixed>, tab: string|null, search: string, sort: string|null}|null
      */
-    private function captureSavedListPayload(): array
+    private function captureSavedListPayload(): ?array
     {
-        return [
-            'filters' => is_array($this->tableFilters) ? $this->tableFilters : [],
-            'tab' => is_string($this->activeTab) ? $this->activeTab : null,
-            'search' => is_string($this->tableSearch) ? $this->tableSearch : '',
-            'sort' => is_string($this->tableSort) ? $this->tableSort : null,
-        ];
+        return SavedList::sanitizePayload(
+            [
+                'filters' => is_array($this->tableFilters) ? $this->tableFilters : [],
+                'tab' => is_string($this->activeTab) ? $this->activeTab : null,
+                'search' => is_string($this->tableSearch) ? $this->tableSearch : '',
+                'sort' => is_string($this->tableSort) ? $this->tableSort : null,
+            ],
+            array_keys($this->getTable()->getFilters(withHidden: true)),
+            array_keys($this->getTabs()),
+            $this->sortableColumns(),
+        );
     }
 
     private function applySavedList(SavedList $list): void
@@ -211,13 +235,27 @@ trait InteractsWithSavedLists
             $filters[$name] = $state;
         }
 
+        $viewer = auth()->user();
+
+        if (
+            $list->is_shared
+            && $list->location_id !== null
+            && $viewer instanceof User
+            && $viewer->seesAllOffices()
+            && in_array('location_id', $knownFilters, true)
+        ) {
+            $filters['location_id'] = ['value' => $list->location_id];
+        }
+
         $tabs = array_keys($this->getTabs());
         $tab = is_string($payload['tab']) && in_array($payload['tab'], $tabs, true)
             ? $payload['tab']
             : null;
 
-        $search = is_string($payload['search']) ? Str::limit(trim($payload['search']), 255, '') : '';
-        $sort = $this->allowedSort($payload['sort']);
+        $search = is_string($payload['search'])
+            ? Str::limit(trim($payload['search']), SavedList::MaxSearchLength, '')
+            : '';
+        $sort = SavedList::sanitizeSort($payload['sort'], $this->sortableColumns());
 
         $this->tableFilters = $filters === [] ? null : $filters;
         $this->activeTab = $tab;
@@ -239,31 +277,16 @@ trait InteractsWithSavedLists
         }
     }
 
-    private function allowedSort(?string $sort): ?string
+    /**
+     * @return list<string>
+     */
+    private function sortableColumns(): array
     {
-        if ($sort === null || $sort === '') {
-            return null;
-        }
-
-        $column = (string) str($sort)->before(':');
-        $direction = str($sort)->contains(':')
-            ? (string) str($sort)->after(':')
-            : 'asc';
-
-        if (! in_array($direction, ['asc', 'desc'], true)) {
-            return null;
-        }
-
-        $allowed = collect($this->getTable()->getColumns())
+        return collect($this->getTable()->getColumns())
             ->filter(fn (Column $column): bool => $column->isSortable())
             ->map(fn (Column $column): string => $column->getName())
+            ->values()
             ->all();
-
-        if (! in_array($column, $allowed, true)) {
-            return null;
-        }
-
-        return $column.':'.$direction;
     }
 
     /**
@@ -289,23 +312,48 @@ trait InteractsWithSavedLists
     }
 
     /**
-     * @return array<int|string, string>
+     * @return Builder<SavedList>
      */
-    private function ownedSavedListOptions(): array
+    private function deletableSavedLists(): Builder
     {
         $user = auth()->user();
 
         if (! $user instanceof User) {
-            return [];
+            return SavedList::query()->whereRaw('0 = 1');
         }
 
         return SavedList::query()
-            ->where('user_id', $user->id)
-            ->where('resource', SavedList::ResourceLeads)
+            ->deletableBy($user)
+            ->where('resource', SavedList::ResourceLeads);
+    }
+
+    /**
+     * @return array<int|string, string>
+     */
+    private function deletableSavedListOptions(): array
+    {
+        return $this->deletableSavedLists()
+            ->with('office')
             ->orderBy('name')
             ->orderBy('id')
-            ->pluck('name', 'id')
+            ->get()
+            ->mapWithKeys(fn (SavedList $list): array => [$list->id => $list->optionLabel()])
             ->all();
+    }
+
+    private function findDeletableSavedList(User $user, mixed $id): ?SavedList
+    {
+        if (! is_numeric($id)) {
+            return null;
+        }
+
+        $list = SavedList::query()
+            ->deletableBy($user)
+            ->where('resource', SavedList::ResourceLeads)
+            ->whereKey((int) $id)
+            ->first();
+
+        return $list instanceof SavedList ? $list : null;
     }
 
     private function findVisibleSavedList(User $user, mixed $id): ?SavedList

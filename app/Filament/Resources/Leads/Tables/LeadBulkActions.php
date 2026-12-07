@@ -2,6 +2,7 @@
 
 namespace App\Filament\Resources\Leads\Tables;
 
+use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
 use App\Models\User;
@@ -24,10 +25,11 @@ class LeadBulkActions
                     ->searchable()
                     ->required(),
             ])
-            ->action(function (Collection $records, array $data, BulkAction $action): void {
+            ->action(function (array $data, BulkAction $action): void {
                 $actor = self::actor();
+                $records = self::recordsWithinCap($action);
 
-                if (! $actor instanceof User) {
+                if (! $actor instanceof User || ! $records instanceof Collection) {
                     return;
                 }
 
@@ -35,7 +37,7 @@ class LeadBulkActions
                     $records,
                     $actor,
                     (int) ($data['lead_status_id'] ?? 0),
-                    self::selectedCount($action, $records),
+                    self::selectedCount($action),
                 ));
             });
     }
@@ -50,10 +52,11 @@ class LeadBulkActions
                     ->searchable()
                     ->required(),
             ])
-            ->action(function (Collection $records, array $data, BulkAction $action): void {
+            ->action(function (array $data, BulkAction $action): void {
                 $actor = self::actor();
+                $records = self::recordsWithinCap($action);
 
-                if (! $actor instanceof User) {
+                if (! $actor instanceof User || ! $records instanceof Collection) {
                     return;
                 }
 
@@ -61,7 +64,7 @@ class LeadBulkActions
                     $records,
                     $actor,
                     (int) ($data['lead_source_id'] ?? 0),
-                    self::selectedCount($action, $records),
+                    self::selectedCount($action),
                 ));
             });
     }
@@ -91,10 +94,11 @@ class LeadBulkActions
                     ->required()
                     ->helperText('Replace sets the list. Add keeps the agents already on the lead. At least one agent is required.'),
             ])
-            ->action(function (Collection $records, array $data, BulkAction $action): void {
+            ->action(function (array $data, BulkAction $action): void {
                 $actor = self::actor();
+                $records = self::recordsWithinCap($action);
 
-                if (! $actor instanceof User) {
+                if (! $actor instanceof User || ! $records instanceof Collection) {
                     return;
                 }
 
@@ -109,7 +113,7 @@ class LeadBulkActions
                     $actor,
                     (string) ($data['mode'] ?? ''),
                     $agentIds,
-                    self::selectedCount($action, $records),
+                    self::selectedCount($action),
                 );
 
                 if ($result['forbidden'] ?? false) {
@@ -130,6 +134,7 @@ class LeadBulkActions
         return BulkAction::make($name)
             ->label($label)
             ->icon($icon)
+            ->fetchSelectedRecords(false)
             ->requiresConfirmation()
             ->modalHeading($label)
             ->modalDescription(fn (BulkAction $action): string => self::selectionDescription($noun, $action))
@@ -139,26 +144,56 @@ class LeadBulkActions
 
     private static function selectionDescription(string $noun, BulkAction $action): string
     {
-        $count = self::selectedCount($action, new Collection);
+        $count = self::selectedCount($action);
         $leads = $count === 1 ? 'lead' : 'leads';
 
         return "This changes the {$noun} of {$count} selected {$leads}.";
     }
 
-    private static function selectedCount(BulkAction $action, Collection $records): int
+    /**
+     * Select-all tracks the rows the user turned off, so the count is the
+     * filtered query minus those ids. A hand-picked selection is the id list,
+     * including ids the query will skip.
+     */
+    private static function selectedCount(BulkAction $action): int
     {
         $livewire = $action->getLivewire();
 
-        if (
-            is_object($livewire)
-            && isset($livewire->selectedTableRecords)
-            && is_array($livewire->selectedTableRecords)
-            && ! ($livewire->isTrackingDeselectedTableRecords ?? false)
-        ) {
+        if (! is_object($livewire) || ! method_exists($livewire, 'getSelectedTableRecordsQuery')) {
+            return 0;
+        }
+
+        if ($livewire->isTrackingDeselectedTableRecords ?? false) {
+            return (int) $livewire->getSelectedTableRecordsQuery(shouldFetchSelectedRecords: false)->count();
+        }
+
+        if (is_array($livewire->selectedTableRecords ?? null)) {
             return count($livewire->selectedTableRecords);
         }
 
-        return $records->count();
+        return 0;
+    }
+
+    /**
+     * Refuse an oversized selection before the matching leads are loaded.
+     *
+     * @return Collection<int, Lead>|null
+     */
+    private static function recordsWithinCap(BulkAction $action): ?Collection
+    {
+        if (self::selectedCount($action) > LeadBulkChange::MaxRecords) {
+            self::notify([
+                'updated' => 0,
+                'skipped' => 0,
+                'capped' => true,
+            ]);
+
+            return null;
+        }
+
+        $records = $action->getSelectedRecordsQuery()->get();
+
+        return $records instanceof Collection ? $records : null;
     }
 
     /**

@@ -19,7 +19,7 @@ class SavedListPolicy
             return true;
         }
 
-        if (! $savedList->is_shared || $savedList->location_id === null) {
+        if (! $savedList->isOfferedToOthers()) {
             return false;
         }
 
@@ -38,7 +38,21 @@ class SavedListPolicy
 
     public function delete(User $user, SavedList $savedList): bool
     {
-        return $savedList->user_id === $user->id;
+        if ($savedList->user_id === $user->id) {
+            return true;
+        }
+
+        if ($user->isDeactivated() || ! $savedList->is_shared || $savedList->location_id === null) {
+            return false;
+        }
+
+        if ($user->isBroker() || $user->isSuperAdmin()) {
+            return true;
+        }
+
+        return $user->isOfficeManager()
+            && $user->location_id !== null
+            && (int) $user->location_id === (int) $savedList->location_id;
     }
 
     /**
