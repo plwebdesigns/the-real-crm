@@ -116,6 +116,9 @@ class LeadsTable
             ])
             ->toolbarActions([
                 BulkActionGroup::make([
+                    LeadBulkActions::changeStatus(),
+                    LeadBulkActions::changeSource(),
+                    LeadBulkActions::assignAgents(),
                     self::enrollInPlanBulkAction(),
                     RestoreBulkAction::make(),
                     ForceDeleteBulkAction::make(),
