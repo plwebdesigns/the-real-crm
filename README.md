@@ -9,7 +9,7 @@
 ![Livewire 4](https://img.shields.io/badge/Livewire-4-FB70A9?logo=livewire&logoColor=white)
 ![Tailwind CSS 4](https://img.shields.io/badge/Tailwind_CSS-4-06B6D4?logo=tailwindcss&logoColor=white)
 
-**Live demo:** [https://therealcrm.longoapps.com](https://therealcrm.longoapps.com) (redirects to `/login`). Demo data resets nightly at 3:00 AM Eastern, so click around and edit freely.
+**Live demo:** [https://therealcrm.longoapps.com](https://therealcrm.longoapps.com) (redirects to `/login`). That site is the staging demo, not production. Click around and edit freely. The nightly 3:00 AM Eastern reset runs only when `APP_ENV=staging` and `DEMO_NIGHTLY_RESET=true`. Forge on the demo site must set `DEMO_NIGHTLY_RESET=true` or the reset stops after this deploys. Production prohibits `migrate:fresh`, `db:wipe`, and `migrate:rollback`. See [docs/deployment.md](docs/deployment.md).
 
 A Laravel and Filament CRM for a multi-office realty team. Agents work leads and sales in their office, office managers run that office, a broker has the same firm-wide access as a super admin and also works their own deals, and a super admin edits the whole firm without taking leads.
 
@@ -363,9 +363,19 @@ Herd is optional. Park the project, set `APP_URL` to the `*.test` host Herd assi
 
 ### Reset demo data
 
+`.env.example` ships `DEMO_NIGHTLY_RESET=false`, so a local `migrate:fresh` is refused until you opt in. In `.env`:
+
+```dotenv
+DEMO_NIGHTLY_RESET=true
+```
+
+Then `php artisan config:clear` if config is cached, and:
+
 ```bash
 php artisan migrate:fresh --seed
 ```
+
+Leave the flag false on any database you do not want wiped. The live demo at `therealcrm.longoapps.com` is `APP_ENV=staging` and needs `DEMO_NIGHTLY_RESET=true` in Forge, or the 3:00 AM reset stops. Production refuses the command even when the flag is true. See [docs/deployment.md](docs/deployment.md).
 
 ## Tests
 
@@ -376,6 +386,8 @@ php artisan test
 `phpunit.xml` points PHPUnit at an in-memory SQLite database, so the suite does not use the database from `.env`. Format PHP with `vendor/bin/pint`.
 
 ## Email setup
+
+Production mail, the queue worker, the scheduler, and what to do when they break are in [docs/deployment.md](docs/deployment.md).
 
 Agents email a lead from the leads list, the lead edit page, or My leads. The message is queued and shows on the activity timeline immediately as an outgoing email. Outbound delivery uses whatever `MAIL_MAILER` the environment already has. Inbound reply logging is optional and can be added later.
 
@@ -457,7 +469,7 @@ The default queue is `database`. Outbound lead mail implements `ShouldQueue`, so
 php artisan queue:work
 ```
 
-Keep that process up (systemd, Supervisor, or the host's process manager). `queue:work` exits when the deploy replaces the code, so the process manager should restart it. Failed jobs land in `failed_jobs` after the queue's retries. `php artisan queue:failed` lists them and `php artisan queue:retry all` runs them again.
+Keep that process up (systemd, Supervisor, or the host's process manager). `queue:work` exits when the deploy replaces the code, so the process manager should restart it. Failed jobs land in `failed_jobs` after the queue's retries. `php artisan queue:failed` lists them and `php artisan queue:retry all` runs them again. The Forge worker command, the scheduler entry, and the deploy-script lines are in [docs/deployment.md](docs/deployment.md). Brokers and super admins can also open Settings → System status.
 
 Outbound does not wait on the inbound route. Lead mail is queued either way. On `APP_ENV=local` the queued mailer is `log`, so the worker writes the message to the log and does not deliver it.
 
