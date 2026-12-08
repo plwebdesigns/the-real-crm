@@ -81,7 +81,11 @@ class AppServiceProvider extends ServiceProvider
         });
 
         Event::listen(JobFailed::class, function (JobFailed $event): void {
-            app(FailedJobAlerter::class)->alert($event);
+            try {
+                app(FailedJobAlerter::class)->alert($event);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
         });
 
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);

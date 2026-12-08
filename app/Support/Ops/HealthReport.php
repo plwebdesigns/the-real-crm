@@ -40,6 +40,19 @@ final class HealthReport
     }
 
     /**
+     * Reminders and mail are recorded, but a missing row is not a health failure.
+     *
+     * @return list<array{label: string, summary: string}>
+     */
+    public function recordedSignals(): array
+    {
+        return [
+            $this->recordedSignal('Reminders', SystemHeartbeat::Reminders),
+            $this->recordedSignal('Mail', SystemHeartbeat::MailSent),
+        ];
+    }
+
+    /**
      * @param  list<HealthStatus>  $checks
      */
     public function failed(array $checks): bool
@@ -215,7 +228,7 @@ final class HealthReport
             return $this->status('nightly_reset', 'Nightly reset', HealthStatus::Ok, 'Nightly demo reset: off');
         }
 
-        if (app()->isProduction()) {
+        if (DestructiveCommandGuard::isProduction()) {
             return $this->status('nightly_reset', 'Nightly reset', HealthStatus::Fail, 'Nightly demo reset: ARMED');
         }
 
@@ -231,6 +244,32 @@ final class HealthReport
         }
 
         return $this->status('database', 'Database', HealthStatus::Ok, 'reachable');
+    }
+
+    /**
+     * @return array{label: string, summary: string}
+     */
+    private function recordedSignal(string $label, string $key): array
+    {
+        $seen = $this->heartbeat($key);
+
+        if ($seen === null) {
+            return ['label' => $label, 'summary' => 'never'];
+        }
+
+        $summary = $this->formatEastern($seen->recorded_at);
+
+        if (is_string($seen->status) && $seen->status !== '') {
+            $summary .= ' ('.$seen->status.')';
+        }
+
+        $mailer = is_array($seen->meta) ? ($seen->meta['mailer'] ?? null) : null;
+
+        if ($key === SystemHeartbeat::MailSent && is_string($mailer) && $mailer !== '') {
+            $summary .= ', mailer '.$mailer;
+        }
+
+        return ['label' => $label, 'summary' => $summary];
     }
 
     private function heartbeat(string $key): ?SystemHeartbeat
@@ -263,16 +302,19 @@ final class HealthReport
     private function oldestPendingAgeSeconds(): ?int
     {
         try {
-            $createdAt = DB::table('jobs')->whereNull('reserved_at')->min('created_at');
+            $availableAt = DB::table('jobs')
+                ->whereNull('reserved_at')
+                ->where('available_at', '<=', now()->getTimestamp())
+                ->min('available_at');
         } catch (Throwable) {
             return null;
         }
 
-        if ($createdAt === null) {
+        if ($availableAt === null) {
             return null;
         }
 
-        return now()->getTimestamp() - (int) $createdAt;
+        return now()->getTimestamp() - (int) $availableAt;
     }
 
     private function ageSeconds(?CarbonInterface $moment): ?int

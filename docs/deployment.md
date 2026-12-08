@@ -6,14 +6,16 @@ The app is Laravel. The panel is at `/`. Health for humans is **Settings → Sys
 
 ## 1. Environments
 
+`https://therealcrm.longoapps.com` is the staging **demo**, not production. It is the seeded site people click around in. It is not where real offices live.
+
 | Site | Role | `APP_ENV` | `DEMO_NIGHTLY_RESET` |
 |---|---|---|---|
-| `https://therealcrm.longoapps.com` | Production. Real offices live here. | `production` | unset or `false` |
-| Demo server, only if it is a separate Forge site | Seeded demo. Nightly reset is allowed. | `staging` | `true` |
+| `https://therealcrm.longoapps.com` | Staging demo. Seeded data, nightly reset. | `staging` | **`true` in Forge** |
+| A future production site | Real offices. No nightly reset. | `production` | unset or `false` |
 
-Do not point the production site at `APP_ENV=staging`. The 3:00 AM reset is scheduled only when the environment is `staging` **and** the flag is true, but the flag is the second lock, not a reason to mislabel production.
+Set `DEMO_NIGHTLY_RESET=true` on the demo site in Forge before or with this deploy. If it stays unset, the 3:00 AM reset stops. That is the safe direction, and it is not what the demo is for. A production site must not set the flag.
 
-`APP_DEBUG` is `false` on both. `APP_URL` on production is `https://therealcrm.longoapps.com`.
+`APP_DEBUG` is `false` on the demo. `APP_URL` is `https://therealcrm.longoapps.com`.
 
 After any env change, redeploy or run `php artisan config:cache`. Forge caches config, so the app reads `config('demo.nightly_reset')` and `config('ops.*')`, not `env()` at runtime.
 
@@ -23,11 +25,11 @@ Names and purpose only. Set the values in Forge → Site → Environment. Do not
 
 | Variable | Purpose |
 |---|---|
-| `APP_ENV` | `production` on the live site. `staging` only on the demo server. |
+| `APP_ENV` | `staging` on `therealcrm.longoapps.com` (the demo). `production` only on a real-office site. |
 | `APP_DEBUG` | `false` outside local development. |
 | `APP_URL` | Public URL used in links inside emails. |
 | `APP_KEY` | Encryption key. Already set on the site. Do not rotate it casually. |
-| `DEMO_NIGHTLY_RESET` | `true` only on the demo server. `false` or unset everywhere else. |
+| `DEMO_NIGHTLY_RESET` | **`true` on the demo Forge site**, or the nightly reset stops. `false` or unset on production and on any local database you do not want wiped. |
 | `OPS_ALERT_EMAIL` | Optional. Where failed-job alert emails go. Sent directly, not through the queue. |
 | `FORGE_HEARTBEAT_URL` | Optional. Forge heartbeat URL pinged after `app:heartbeat`. |
 | `MAIL_MAILER` | `mailgun` on production. The code default is `log`, which does not deliver. |
@@ -213,9 +215,13 @@ php artisan queue:retry <uuid>
 
 `schedule:list --environment=production` does not list `migrate:fresh`. A plain `schedule:list` can still print the staging line. It does not run unless the environment and the flag both pass.
 
-Separately, `migrate:fresh`, `migrate:refresh`, `migrate:reset`, `migrate:rollback`, and `db:wipe` are prohibited whenever the flag is off **or** `APP_ENV` is `production`. They exit with "This command is prohibited from running in this environment." and change nothing. Production stays prohibited even if someone sets the flag to `true`. An emergency rollback needs a deliberate code change, not an env flip.
+Separately, `migrate:fresh`, `migrate:refresh`, `migrate:reset`, `migrate:rollback`, and `db:wipe` are prohibited whenever the flag is off **or** any of these is production: `config('app.env')`, the process `APP_ENV` (`getenv` / `$_SERVER`), or `app()->environment()`. They exit with "This command is prohibited from running in this environment." and change nothing. `php artisan migrate:fresh --env=staging` does not lift that. `--env` only changes the app environment for that process. A production config value or a production server variable still blocks the command. An emergency rollback needs a deliberate code change, not an env flip.
+
+Locally, `.env.example` leaves `DEMO_NIGHTLY_RESET=false`, so `migrate:fresh --seed` is refused until you set `DEMO_NIGHTLY_RESET=true` in `.env` and clear the config cache. Do that only on a database you are willing to wipe.
 
 The string `false` in Forge is off. The config file does not use a plain `(bool)` cast, which would treat that string as true.
+
+On the demo site, set `DEMO_NIGHTLY_RESET=true` in Forge or the 3:00 AM reset stops as soon as this code is deployed.
 
 The PHPUnit suite sets `DEMO_NIGHTLY_RESET=true` with `APP_ENV=testing` so it can migrate. The CI MySQL step does the same for `migrate:rollback`. That does not weaken production.
 

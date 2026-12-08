@@ -120,6 +120,33 @@ class DestructiveCommandGuardTest extends TestCase
         $this->assertFalse($reset->isDue($this->app));
     }
 
+    public function test_a_production_server_env_stays_prohibited_when_artisan_env_is_overridden(): void
+    {
+        $previousGetenv = getenv('APP_ENV');
+        $previousServer = $_SERVER['APP_ENV'] ?? null;
+        $previousEnv = $_ENV['APP_ENV'] ?? null;
+
+        try {
+            $this->app['env'] = 'staging';
+            config([
+                'app.env' => 'staging',
+                'demo.nightly_reset' => true,
+            ]);
+            putenv('APP_ENV=Production');
+            $_SERVER['APP_ENV'] = 'Production';
+            $_ENV['APP_ENV'] = 'Production';
+
+            $this->assertTrue(DestructiveCommandGuard::prohibited());
+            DestructiveCommandGuard::apply();
+            $this->assertTrue($this->commandIsProhibited('migrate:fresh'));
+        } finally {
+            $this->restoreAppEnv($previousGetenv, $previousServer, $previousEnv);
+            $this->app['env'] = 'testing';
+            config(['app.env' => 'testing', 'demo.nightly_reset' => true]);
+            DestructiveCommandGuard::apply();
+        }
+    }
+
     public function test_cached_config_keeps_a_string_false_from_arming_the_reset(): void
     {
         $cache = $this->artisanProcess([
@@ -154,6 +181,24 @@ class DestructiveCommandGuardTest extends TestCase
             if (is_file($cachedConfig)) {
                 unlink($cachedConfig);
             }
+        }
+    }
+
+    private function restoreAppEnv(mixed $getenv, mixed $server, mixed $env): void
+    {
+        $value = is_string($getenv) && $getenv !== '' ? $getenv : 'testing';
+        putenv('APP_ENV='.$value);
+
+        if (is_string($server)) {
+            $_SERVER['APP_ENV'] = $server;
+        } else {
+            $_SERVER['APP_ENV'] = $value;
+        }
+
+        if (is_string($env)) {
+            $_ENV['APP_ENV'] = $env;
+        } else {
+            $_ENV['APP_ENV'] = $value;
         }
     }
 

@@ -23,7 +23,7 @@ class OpsTestMail extends Mailable implements ShouldQueue
     public function content(): Content
     {
         return new Content(
-            html: 'mail.ops-test',
+            markdown: 'mail.ops-test',
             text: 'mail.ops-test-text',
         );
     }

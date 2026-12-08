@@ -76,6 +76,8 @@ class SystemStatusPageTest extends TestCase
             ->assertSee('System status')
             ->assertSee('Checks')
             ->assertSee('Jan 15, 2026 3:04 PM EST')
+            ->assertSee('Reminders')
+            ->assertSee('Mail')
             ->assertSee('No failed jobs');
     }
 

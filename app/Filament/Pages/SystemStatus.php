@@ -75,6 +75,9 @@ class SystemStatus extends Page implements HasTable
                 Action::make('retry')
                     ->label('Retry failed job')
                     ->icon(Heroicon::OutlinedArrowPath)
+                    ->requiresConfirmation()
+                    ->modalHeading('Retry this failed job?')
+                    ->modalDescription('Retrying can resend emails that this job already tried to send.')
                     ->action(function (FailedJob $record): void {
                         Artisan::call('queue:retry', ['id' => [$record->uuid]]);
 
@@ -97,6 +100,9 @@ class SystemStatus extends Page implements HasTable
             Action::make('retryAll')
                 ->label('Retry all')
                 ->icon(Heroicon::OutlinedArrowPath)
+                ->requiresConfirmation()
+                ->modalHeading('Retry all failed jobs?')
+                ->modalDescription('Retrying can resend emails that these jobs already tried to send.')
                 ->action(function (): void {
                     Artisan::call('queue:retry', ['id' => ['all']]);
 

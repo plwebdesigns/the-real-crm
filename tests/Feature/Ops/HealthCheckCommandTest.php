@@ -53,6 +53,21 @@ class HealthCheckCommandTest extends TestCase
         $this->assertSame('warn', $this->check($report, 'config_cached')['status']);
     }
 
+    public function test_staging_with_debug_on_stays_ok(): void
+    {
+        $this->freezeTime();
+        $this->app['env'] = 'staging';
+        config([
+            'app.debug' => true,
+            'demo.nightly_reset' => false,
+        ]);
+        SystemHeartbeat::factory()->scheduler()->create();
+        SystemHeartbeat::factory()->queueWorker()->create();
+
+        $this->assertSame(0, Artisan::call('app:health', ['--json' => true]));
+        $this->assertSame('ok', $this->check($this->healthJson(), 'environment')['status']);
+    }
+
     public function test_log_mailer_in_production_fails_the_health_check(): void
     {
         $this->prepareProduction();

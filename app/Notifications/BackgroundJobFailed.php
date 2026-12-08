@@ -48,12 +48,12 @@ class BackgroundJobFailed extends Notification
     {
         $name = class_basename($this->jobClass);
         $time = $this->failedAt->copy()->timezone('America/New_York')->format('M j, Y g:i A T');
-        $text = "{$name} failed on the {$this->queue} queue at {$time}.";
+        $text = "{$name} failed on the {$this->queue} queue at {$time}";
 
         if ($this->skipped > 0) {
-            $text .= " and {$this->skipped} more";
+            $text .= ", and {$this->skipped} more";
         }
 
-        return $text;
+        return $text.'.';
     }
 }
