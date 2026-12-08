@@ -8,13 +8,23 @@ Schedule::command('tasks:send-due-reminders')
     ->withoutOverlapping();
 
 /**
- * Schedule the migrate:fresh --seed command to run daily at 3:00 AM Eastern
- * (America/New_York, the application timezone).
- * This is for the demo environment to ensure the database is always up to date.
- * This command is not run in production.
+ * Demo database reset at 3:00 AM Eastern (the application timezone).
+ * Scheduled only when APP_ENV is staging and config('demo.nightly_reset')
+ * is true. Production never lists it. Destructive commands are also
+ * prohibited when the flag is off or APP_ENV is production, including a
+ * manual run. See docs/deployment.md.
  */
-Schedule::command('migrate:fresh --seed')->dailyAt('03:00')->environments(['staging']);
+Schedule::command('migrate:fresh --seed')
+    ->dailyAt('03:00')
+    ->environments(['staging'])
+    ->when(fn (): bool => (bool) config('demo.nightly_reset'));
 
 Schedule::command('model:prune', [
     '--model' => [IdempotencyKey::class],
 ])->daily();
+
+$heartbeat = Schedule::command('app:heartbeat')->everyMinute();
+
+if (filled(config('ops.forge_heartbeat_url'))) {
+    $heartbeat->thenPing((string) config('ops.forge_heartbeat_url'));
+}

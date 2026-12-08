@@ -19,6 +19,13 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <!--
+            PHPUnit calls migrate:fresh. The reset guard allows that only when
+            this flag is true and APP_ENV is not production. Production stays protected.
+        -->
+        <env name="DEMO_NIGHTLY_RESET" value="true" force="true"/>
+        <env name="OPS_ALERT_EMAIL" value="" force="true"/>
+        <env name="FORGE_HEARTBEAT_URL" value="" force="true"/>
         <env name="APP_KEY" value="base64:tRZCjnChkMQl6habRMXKrVUP9HWpasHeA0rVF5O6s/s="/>
         <env name="BROKERAGE_FEE" value="250" force="true"/>
         <env name="BROKERAGE_FEE_TYPE" value="fixed" force="true"/>
