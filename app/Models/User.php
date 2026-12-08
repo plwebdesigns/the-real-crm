@@ -83,7 +83,15 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
 
     public function hasEnabledMfa(): bool
     {
-        return filled($this->getAppAuthenticationSecret()) || $this->hasEmailAuthentication();
+        if (config('security.demo_mode')) {
+            return false;
+        }
+
+        if (filled($this->getAppAuthenticationSecret())) {
+            return true;
+        }
+
+        return (bool) config('security.mfa_email_codes') && $this->hasEmailAuthentication();
     }
 
     public function hasSetPassword(): bool
@@ -133,7 +141,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
             return;
         }
 
-        $this->tokens()->delete();
+        $this->tokens()->get()->each->delete();
         app(RememberedDevices::class)->forgetAll($this, 'deactivated');
 
         $this->forceFill([

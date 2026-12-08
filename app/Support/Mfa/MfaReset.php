@@ -19,7 +19,7 @@ final class MfaReset
         private RememberedDevices $devices,
     ) {}
 
-    public function reset(User $actor, User $target, string $source = 'admin'): void
+    public function reset(?User $actor, User $target, string $source = 'admin', ?string $note = null): void
     {
         $this->context->suppressMfaEvents = true;
 
@@ -37,10 +37,17 @@ final class MfaReset
         $this->devices->forgetAll($target, $source);
         DB::table('sessions')->where('user_id', $target->getKey())->delete();
 
-        $this->logger->record(AuditEvent::MfaResetByAdmin, $target, [], [
-            'reset_by' => $actor->id,
-            'source' => $source,
-        ], actor: $actor);
+        $metadata = ['source' => $source];
+
+        if ($actor instanceof User) {
+            $metadata['reset_by'] = $actor->id;
+        }
+
+        if ($note !== null) {
+            $metadata['note'] = $note;
+        }
+
+        $this->logger->record(AuditEvent::MfaResetByAdmin, $target, [], $metadata, actor: $actor);
     }
 
     public function userHasApp(User $user): bool
@@ -50,25 +57,37 @@ final class MfaReset
 
     public function verifyCode(User $user, string $code): bool
     {
-        if ($code === '') {
+        $guard = app(MfaAttemptGuard::class);
+
+        if ($code === '' || $guard->isLocked($user)) {
             return false;
         }
 
         if ($this->userHasApp($user)) {
-            $app = AppAuthentication::make()->recoverable();
+            $app = AppAuthentication::make()->recoverable()->codeWindow(1);
 
             if ($app->verifyCode($code, $user->getAppAuthenticationSecret(), shouldPreventCodeReuse: true)) {
+                $guard->clear($user);
+
                 return true;
             }
 
             if (filled($user->getAppAuthenticationRecoveryCodes()) && $app->verifyRecoveryCode($code, $user)) {
+                $guard->clear($user);
+
                 return true;
             }
         }
 
         if ($user->hasEmailAuthentication() && config('security.mfa_email_codes')) {
-            return EmailAuthentication::make()->verifyCode($code, $user);
+            if (EmailAuthentication::make()->verifyCode($code, $user)) {
+                $guard->clear($user);
+
+                return true;
+            }
         }
+
+        $guard->recordFailure($user);
 
         return false;
     }

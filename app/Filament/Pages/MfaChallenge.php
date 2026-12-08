@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\User;
+use App\Support\Mfa\MfaAttemptGuard;
 use App\Support\Mfa\MfaConfirmation;
 use App\Support\Mfa\MfaReset;
 use App\Support\Mfa\RememberedDevices;
@@ -17,7 +18,6 @@ use Filament\Schemas\Components\EmbeddedSchema;
 use Filament\Schemas\Components\Form;
 use Filament\Schemas\Schema;
 use Illuminate\Contracts\Support\Htmlable;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 /**
@@ -79,7 +79,8 @@ class MfaChallenge extends Page
                     ->required()
                     ->autocomplete('one-time-code'),
                 Checkbox::make('rememberDevice')
-                    ->label('Remember this device for '.config('security.remember_device_days').' days'),
+                    ->label('Remember this device for '.config('security.remember_device_days').' days')
+                    ->visible(fn (): bool => ! config('security.demo_mode')),
             ]);
     }
 
@@ -111,7 +112,7 @@ class MfaChallenge extends Page
 
     public function getSubheading(): string|Htmlable|null
     {
-        return 'This browser was remembered, but multi-factor authentication is still required.';
+        return 'Enter a code from your authenticator app, or a recovery code, to continue.';
     }
 
     public function confirm(): void
@@ -123,18 +124,16 @@ class MfaChallenge extends Page
         }
 
         $data = $this->form->getState();
-        $key = 'filament-multi-factor-challenge:'.$user->getAuthIdentifier();
+        $guard = app(MfaAttemptGuard::class);
 
-        if (RateLimiter::tooManyAttempts($key, 5)) {
+        if ($guard->isLocked($user) || $guard->tooManyPerMinute($user)) {
             Notification::make()
-                ->title('Too many attempts. Try again shortly.')
+                ->title('Too many attempts. Try again later.')
                 ->danger()
                 ->send();
 
             return;
         }
-
-        RateLimiter::hit($key);
 
         $code = is_string($data['code'] ?? null) ? $data['code'] : '';
 
@@ -144,12 +143,15 @@ class MfaChallenge extends Page
             ]);
         }
 
+        $guard->clear($user);
+        session()->regenerate();
+        app(MfaConfirmation::class)->pass($user);
         app(MfaConfirmation::class)->confirm();
 
-        if (($data['rememberDevice'] ?? false) === true) {
+        if (($data['rememberDevice'] ?? false) === true && ! config('security.demo_mode')) {
             app(RememberedDevices::class)->remember($user);
         }
 
-        $this->redirect(Filament::getUrl());
+        $this->redirect(redirect()->intended(Filament::getUrl())->getTargetUrl());
     }
 }

@@ -5,6 +5,7 @@ namespace App\Http\Middleware;
 use App\Filament\Pages\MfaChallenge;
 use App\Models\User;
 use App\Support\Mfa\MfaConfirmation;
+use App\Support\Mfa\MfaGateResponse;
 use App\Support\Mfa\RememberedDevices;
 use Closure;
 use Filament\Facades\Filament;
@@ -29,11 +30,11 @@ class EnsureMfaChallengePassed
         $user = $request->user();
         $panel = Filament::getCurrentPanel() ?? Filament::getDefaultPanel();
 
-        if (! $user instanceof User || $panel === null || ! $user->hasEnabledMfa()) {
+        if (config('security.demo_mode') || ! $user instanceof User || $panel === null || ! $user->hasEnabledMfa()) {
             return $next($request);
         }
 
-        if ($this->confirmation->isFresh()) {
+        if ($this->confirmation->hasPassed($user)) {
             return $next($request);
         }
 
@@ -45,11 +46,11 @@ class EnsureMfaChallengePassed
         }
 
         if ($this->devices->matches($user)) {
-            $this->confirmation->confirm();
+            $this->confirmation->pass($user);
 
             return $next($request);
         }
 
-        return redirect()->guest(MfaChallenge::getUrl());
+        return MfaGateResponse::deny($request, MfaChallenge::getUrl());
     }
 }

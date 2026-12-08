@@ -6,6 +6,7 @@ use App\Enums\AuditChannel;
 use App\Enums\AuditEvent;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
+use App\Support\Audit\DemoPrivacy;
 use Illuminate\Auth\Events\Failed;
 use Illuminate\Auth\Events\Lockout;
 use Illuminate\Auth\Events\Login;
@@ -41,7 +42,7 @@ class AuditAuthEvents
             AuditEvent::LoginFailed,
             $event->user instanceof User ? $event->user : null,
             metadata: [
-                'email' => is_string($email) ? $email : null,
+                'email' => DemoPrivacy::email(is_string($email) ? $email : null),
             ],
         );
     }
@@ -60,7 +61,7 @@ class AuditAuthEvents
         $email = $event->request->input('email');
 
         app(AuditLogger::class)->record(AuditEvent::Lockout, null, [], [
-            'email' => is_string($email) ? $email : null,
+            'email' => DemoPrivacy::email(is_string($email) ? $email : null),
         ]);
     }
 

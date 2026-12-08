@@ -6,6 +6,7 @@ use App\Enums\AuditEvent;
 use App\Models\MfaRememberedDevice;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
+use Filament\Notifications\Notification;
 use Illuminate\Support\Facades\Cookie;
 use Illuminate\Support\Str;
 
@@ -17,6 +18,16 @@ final class RememberedDevices
 
     public function remember(User $user): void
     {
+        if (config('security.demo_mode')) {
+            Notification::make()
+                ->title('Remembered devices are off on this demo')
+                ->body('A shared demo account cannot be locked to one browser.')
+                ->warning()
+                ->send();
+
+            return;
+        }
+
         $plain = Str::random(64);
         $request = request();
         $days = max(1, (int) config('security.remember_device_days'));

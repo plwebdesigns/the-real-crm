@@ -109,7 +109,7 @@ class MfaResetAndStepUpTest extends TestCase
 
         $this->assertSame(1, PersonalAccessToken::query()->count());
 
-        session([MfaConfirmation::SESSION_KEY => now()->getTimestamp()]);
+        session([MfaConfirmation::STEP_UP_KEY => now()->getTimestamp()]);
 
         Livewire::actingAs($agent)
             ->test(PersonalAccessTokensWidget::class)

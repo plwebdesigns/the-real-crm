@@ -7,7 +7,6 @@ use App\Models\User;
 use App\Support\Audit\AuditLogger;
 use Filament\Forms\Components\TextInput;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Validation\ValidationException;
 
 final class MfaStepUp
@@ -61,7 +60,13 @@ final class MfaStepUp
             return;
         }
 
-        $this->consumeAttempt($user);
+        $guard = app(MfaAttemptGuard::class);
+
+        if ($user->hasEnabledMfa() && ($guard->isLocked($user) || $guard->tooManyPerMinute($user))) {
+            throw ValidationException::withMessages([
+                'mfa_code' => 'Too many attempts. Try again later.',
+            ]);
+        }
 
         if ($user->hasEnabledMfa()) {
             $code = is_string($data['mfa_code'] ?? null) ? $data['mfa_code'] : '';
@@ -90,18 +95,5 @@ final class MfaStepUp
         }
 
         $this->confirmation->confirm();
-    }
-
-    private function consumeAttempt(User $user): void
-    {
-        $key = 'filament-multi-factor-challenge:'.$user->getAuthIdentifier();
-
-        if (RateLimiter::tooManyAttempts($key, 5)) {
-            throw ValidationException::withMessages([
-                'mfa_code' => 'Too many attempts. Try again in '.RateLimiter::availableIn($key).' seconds.',
-            ]);
-        }
-
-        RateLimiter::hit($key);
     }
 }

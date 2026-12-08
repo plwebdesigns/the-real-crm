@@ -51,10 +51,15 @@ class AppPanelProvider extends PanelProvider
             ->path('')
             ->login(Login::class)
             ->multiFactorAuthentication(function (): array {
+                if (config('security.demo_mode')) {
+                    return [];
+                }
+
                 $providers = [
                     AppAuthentication::make()
                         ->recoverable()
-                        ->recoveryCodeCount(8),
+                        ->recoveryCodeCount(8)
+                        ->codeWindow(1),
                 ];
 
                 if (config('security.mfa_email_codes')) {
@@ -151,6 +156,7 @@ class AppPanelProvider extends PanelProvider
                 Authenticate::class,
                 EnsurePasswordIsSet::class,
                 EnsureMfaChallengePassed::class,
-            ]);
+                EnsureMfaPolicySatisfied::class,
+            ], isPersistent: true);
     }
 }

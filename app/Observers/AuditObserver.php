@@ -12,6 +12,7 @@ use App\Models\User;
 use App\Support\Audit\AuditContext;
 use App\Support\Audit\AuditLogger;
 use Illuminate\Database\Eloquent\Model;
+use Illuminate\Support\Facades\Crypt;
 
 class AuditObserver
 {
@@ -201,8 +202,63 @@ class AuditObserver
             && filled($user->getAppAuthenticationSecret())
             && ! array_key_exists('app_authentication_secret', $changes)
         ) {
-            $this->logger->record(AuditEvent::MfaRecoveryCodesRegenerated, $user, [], ['method' => 'app']);
+            $oldCodes = $this->recoveryCodeList($user->getRawOriginal('app_authentication_recovery_codes'));
+            $newCodes = $this->recoveryCodeList($user->getAppAuthenticationRecoveryCodes());
+
+            if ($this->usedOneRecoveryCode($oldCodes, $newCodes)) {
+                $this->logger->record(AuditEvent::MfaRecoveryCodeUsed, $user, [], [
+                    'method' => 'app',
+                    'remaining' => count($newCodes),
+                ]);
+            } else {
+                $this->logger->record(AuditEvent::MfaRecoveryCodesRegenerated, $user, [], ['method' => 'app']);
+            }
         }
+    }
+
+    /**
+     * @return list<string>
+     */
+    private function recoveryCodeList(mixed $value): array
+    {
+        if (is_array($value)) {
+            return array_values(array_map(strval(...), $value));
+        }
+
+        if (! is_string($value) || $value === '') {
+            return [];
+        }
+
+        try {
+            $decoded = json_decode(Crypt::decryptString($value), true);
+        } catch (\Throwable) {
+            return [];
+        }
+
+        if (! is_array($decoded)) {
+            return [];
+        }
+
+        return array_values(array_map(strval(...), $decoded));
+    }
+
+    /**
+     * @param  list<string>  $oldCodes
+     * @param  list<string>  $newCodes
+     */
+    private function usedOneRecoveryCode(array $oldCodes, array $newCodes): bool
+    {
+        if (count($newCodes) !== count($oldCodes) - 1) {
+            return false;
+        }
+
+        foreach ($newCodes as $code) {
+            if (! in_array($code, $oldCodes, true)) {
+                return false;
+            }
+        }
+
+        return true;
     }
 
     private function updatedLocation(Location $location): void

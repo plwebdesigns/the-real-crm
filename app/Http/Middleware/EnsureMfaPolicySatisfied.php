@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Filament\Pages\CreatePassword;
 use App\Models\User;
+use App\Support\Mfa\MfaGateResponse;
 use App\Support\Mfa\MfaPolicy;
 use Closure;
 use Filament\Facades\Filament;
@@ -22,7 +23,7 @@ class EnsureMfaPolicySatisfied
         $user = $request->user();
         $panel = Filament::getCurrentPanel() ?? Filament::getDefaultPanel();
 
-        if (! $user instanceof User || $panel === null) {
+        if (config('security.demo_mode') || ! $user instanceof User || $panel === null) {
             return $next($request);
         }
 
@@ -34,7 +35,7 @@ class EnsureMfaPolicySatisfied
             return $next($request);
         }
 
-        return redirect()->guest($panel->getSetUpRequiredMultiFactorAuthenticationUrl());
+        return MfaGateResponse::deny($request, $panel->getSetUpRequiredMultiFactorAuthenticationUrl());
     }
 
     private function allowsRoute(Request $request, string ...$names): bool

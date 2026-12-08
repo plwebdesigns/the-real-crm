@@ -31,18 +31,12 @@ class ResetMfaCommand extends Command
             return self::SUCCESS;
         }
 
-        $actor = User::query()->where('role', 'super_admin')->whereNull('deactivated_at')->orderBy('id')->first();
-
-        if (! $actor instanceof User) {
-            $actor = $user;
-        }
-
         $context->channel = AuditChannel::System;
         $context->actorLabel = 'Break-glass mfa:reset';
         $context->actorLocked = true;
         $context->actor = null;
 
-        $reset->reset($actor, $user, 'break_glass');
+        $reset->reset(null, $user, 'break_glass', 'via break-glass CLI');
 
         $this->components->info("MFA was reset for {$user->email}. Remembered devices and browser sessions were cleared.");
 

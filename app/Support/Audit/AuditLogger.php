@@ -316,7 +316,7 @@ final class AuditLogger
 
     private function ipAddress(): ?string
     {
-        if (app()->runningInConsole() && ! app()->runningUnitTests()) {
+        if (DemoPrivacy::enabled() || (app()->runningInConsole() && ! app()->runningUnitTests())) {
             return null;
         }
 
@@ -327,7 +327,7 @@ final class AuditLogger
 
     private function userAgent(): ?string
     {
-        if (app()->runningInConsole() && ! app()->runningUnitTests()) {
+        if (DemoPrivacy::enabled() || (app()->runningInConsole() && ! app()->runningUnitTests())) {
             return null;
         }
 

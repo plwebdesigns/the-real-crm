@@ -7,6 +7,7 @@ use App\Filament\Widgets\RememberedDevicesWidget;
 use Filament\Auth\Pages\EditProfile as BaseEditProfile;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Livewire;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Illuminate\Support\Arr;
 
@@ -30,11 +31,19 @@ class EditProfile extends BaseEditProfile
 
     public function content(Schema $schema): Schema
     {
+        $security = config('security.demo_mode')
+            ? [
+                Text::make('Multi-factor authentication is turned off on this demo so a shared account cannot be locked. Enrollment, remembered devices, and email codes are unavailable.'),
+            ]
+            : [
+                ...Arr::wrap($this->getMultiFactorAuthenticationContentComponent()),
+                Livewire::make(RememberedDevicesWidget::class)->key('remembered-devices'),
+            ];
+
         return $schema
             ->components([
                 $this->getFormContentComponent(),
-                ...Arr::wrap($this->getMultiFactorAuthenticationContentComponent()),
-                Livewire::make(RememberedDevicesWidget::class)->key('remembered-devices'),
+                ...$security,
                 Livewire::make(PersonalAccessTokensWidget::class)->key('personal-access-tokens'),
             ]);
     }

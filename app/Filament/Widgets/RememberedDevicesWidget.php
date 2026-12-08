@@ -26,9 +26,10 @@ class RememberedDevicesWidget extends TableWidget
             ->description('Browsers that can skip the authentication code until they expire.')
             ->query($this->deviceQuery())
             ->columns([
-                TextColumn::make('user_agent')->label('Browser')->limit(80)->placeholder('Unknown'),
-                TextColumn::make('ip_address')->label('IP')->placeholder('—'),
-                TextColumn::make('last_used_at')->label('Last used')->dateTime()->placeholder('Never'),
+                TextColumn::make('user_agent')
+                    ->label('Browser')
+                    ->formatStateUsing(fn (?string $state): string => self::browserLabel($state))
+                    ->placeholder('Unknown browser'),
                 TextColumn::make('expires_at')->label('Expires')->dateTime(),
             ])
             ->recordActions([
@@ -60,5 +61,32 @@ class RememberedDevicesWidget extends TableWidget
         }
 
         return $user->rememberedDevices()->getQuery()->latest('id');
+    }
+
+    private static function browserLabel(?string $agent): string
+    {
+        if (! is_string($agent) || trim($agent) === '') {
+            return 'Unknown browser';
+        }
+
+        $browser = match (true) {
+            str_contains($agent, 'Edg/') => 'Edge',
+            str_contains($agent, 'OPR/') || str_contains($agent, 'Opera') => 'Opera',
+            str_contains($agent, 'Chrome/') => 'Chrome',
+            str_contains($agent, 'Firefox/') => 'Firefox',
+            str_contains($agent, 'Safari/') => 'Safari',
+            default => 'Browser',
+        };
+
+        $system = match (true) {
+            str_contains($agent, 'Windows') => 'Windows',
+            str_contains($agent, 'Mac OS') || str_contains($agent, 'Macintosh') => 'macOS',
+            str_contains($agent, 'Android') => 'Android',
+            str_contains($agent, 'iPhone') || str_contains($agent, 'iPad') => 'iOS',
+            str_contains($agent, 'Linux') => 'Linux',
+            default => 'Unknown OS',
+        };
+
+        return "{$browser} on {$system}";
     }
 }

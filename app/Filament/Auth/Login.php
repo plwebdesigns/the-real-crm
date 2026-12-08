@@ -5,6 +5,8 @@ namespace App\Filament\Auth;
 use App\Enums\AuditEvent;
 use App\Models\User;
 use App\Support\Audit\AuditLogger;
+use App\Support\Audit\DemoPrivacy;
+use App\Support\Mfa\MfaAttemptGuard;
 use App\Support\Mfa\MfaConfirmation;
 use App\Support\Mfa\RememberedDevices;
 use DanHarrin\LivewireRateLimiting\Exceptions\TooManyRequestsException;
@@ -22,6 +24,8 @@ use Illuminate\Validation\ValidationException;
 class Login extends BaseLogin
 {
     private bool $mfaSatisfied = false;
+
+    private bool $codeWasAccepted = false;
 
     private bool $rememberDeviceRequested = false;
 
@@ -71,6 +75,10 @@ class Login extends BaseLogin
         }, $timeboxDuration);
 
         $needsMultiFactorChallenge = app(Timebox::class)->call(function (Timebox $timebox) use ($user): bool {
+            if (config('security.demo_mode')) {
+                return false;
+            }
+
             if ($user instanceof User && app(RememberedDevices::class)->matches($user)) {
                 $this->mfaSatisfied = true;
 
@@ -81,6 +89,10 @@ class Login extends BaseLogin
                 filled($this->userUndertakingMultiFactorAuthentication) &&
                 (decrypt($this->userUndertakingMultiFactorAuthentication) === $user->getAuthIdentifier())
             ) {
+                if ($user instanceof User && app(MfaAttemptGuard::class)->isLocked($user)) {
+                    $this->throwLockedValidationException();
+                }
+
                 if ($this->isMultiFactorChallengeRateLimited($user)) {
                     $this->logChallengeFailure($user, 'rate_limited');
 
@@ -96,7 +108,9 @@ class Login extends BaseLogin
                 }
 
                 $this->mfaSatisfied = true;
-                $this->rememberDeviceRequested = (bool) data_get($this->data, 'multiFactor.rememberDevice');
+                $this->codeWasAccepted = true;
+                $this->rememberDeviceRequested = (bool) data_get($this->data, 'multiFactor.rememberDevice')
+                    && ! config('security.demo_mode');
 
                 return false;
             }
@@ -135,8 +149,13 @@ class Login extends BaseLogin
 
         session()->regenerate();
 
-        if ($this->mfaSatisfied) {
+        if ($user instanceof User && $this->mfaSatisfied) {
+            app(MfaConfirmation::class)->pass($user);
+        }
+
+        if ($user instanceof User && $this->codeWasAccepted) {
             app(MfaConfirmation::class)->confirm();
+            app(MfaAttemptGuard::class)->clear($user);
         }
 
         if ($this->rememberDeviceRequested && $user instanceof User) {
@@ -151,7 +170,8 @@ class Login extends BaseLogin
         return $schema->components([
             ...$schema->getComponents(withHidden: true),
             Checkbox::make('rememberDevice')
-                ->label('Remember this device for '.config('security.remember_device_days').' days'),
+                ->label('Remember this device for '.config('security.remember_device_days').' days')
+                ->visible(fn (): bool => ! config('security.demo_mode')),
         ]);
     }
 
@@ -160,7 +180,7 @@ class Login extends BaseLogin
         $email = $this->data['email'] ?? request()->input('email');
 
         app(AuditLogger::class)->record(AuditEvent::Lockout, null, [], [
-            'email' => is_string($email) ? $email : null,
+            'email' => DemoPrivacy::email(is_string($email) ? $email : null),
         ]);
     }
 
@@ -170,8 +190,17 @@ class Login extends BaseLogin
             return;
         }
 
+        app(MfaAttemptGuard::class)->recordLoginFailure($user);
+
         app(AuditLogger::class)->record(AuditEvent::MfaChallengeFailed, $user, [], [
             'reason' => $reason,
+        ]);
+    }
+
+    private function throwLockedValidationException(): never
+    {
+        throw ValidationException::withMessages([
+            'data.email' => 'Multi-factor verification is locked after too many failed codes. Try again later.',
         ]);
     }
 }

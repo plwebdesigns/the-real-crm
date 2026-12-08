@@ -5,6 +5,7 @@ namespace App\Support\Audit;
 use App\Enums\AuditEvent;
 use App\Models\AuditLog;
 use App\Models\Location;
+use App\Support\CsvFormula;
 use Illuminate\Database\Eloquent\Builder;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
@@ -72,7 +73,7 @@ final class AuditLogCsvExporter
                     break;
                 }
 
-                fputcsv($handle, [
+                fputcsv($handle, CsvFormula::row([
                     $log->occurred_at?->timezone(config('app.timezone'))->toDateTimeString(),
                     $log->actor_name,
                     $log->actor_role,
@@ -85,7 +86,7 @@ final class AuditLogCsvExporter
                     $log->ip_address,
                     $log->batch_id,
                     $log->changes === null ? '' : json_encode($log->changes),
-                ]);
+                ]));
 
                 $written++;
             }

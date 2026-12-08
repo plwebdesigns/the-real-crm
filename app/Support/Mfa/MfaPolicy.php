@@ -8,6 +8,10 @@ final class MfaPolicy
 {
     public function enforcementEnabled(): bool
     {
+        if (config('security.demo_mode')) {
+            return false;
+        }
+
         return (bool) config('security.mfa_enforcement');
     }
 

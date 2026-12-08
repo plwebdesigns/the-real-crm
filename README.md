@@ -206,17 +206,25 @@ Sign-in can require a second factor, and the audit log records who changed or ex
 
 **Multi-factor authentication.** The profile page offers an authenticator app (time-based codes and 8 recovery codes). Email codes are built, but they stay off until `MFA_EMAIL_CODES=true` and a real mailer replaces the default `log` mailer. Codes are sent immediately, not queued. Super admins, brokers, and office managers have to finish setup before they can use the panel. Agents do not, unless Office settings has **Require MFA for everyone in this office** turned on. Turning that off does not disable MFA someone already set up. Brokers and super admins with no office follow the role rule only.
 
-`MFA_ENFORCEMENT=on` is the default. Set `MFA_ENFORCEMENT=off` on the public demo so the accounts on the login page still sign in with a password alone. Anyone who turned MFA on is still asked for a code. Production stays on.
+`MFA_ENFORCEMENT=on` is the default. Production stays on. The public demo host sets `MFA_DEMO_MODE=true` (see `.env.example`). Demo mode forces enforcement off and blocks enrollment, remembered devices, and email codes for every account, with a message on the profile page, so a visitor cannot lock a shared demo login. While demo mode is on, audit rows store a null IP and user agent, and a failed login stores a masked email such as `j***@example.com`.
 
-After a password, a user with MFA on can tick **Remember this device** for 30 days. Laravel's separate "Remember me" checkbox still has to pass the MFA challenge on the next visit. Creating an API token asks for a current code, or the current password when MFA is off, unless this session already passed a check in the last 15 minutes. Revoking a token does not ask again. API requests that already have a bearer token do not go through the login challenge.
+Authenticator codes are accepted only for the current 30-second step and the one on either side. Five wrong codes in a minute, ten in an hour, or twenty in a day lock verification for that window. The lock is written to the audit log, and the user plus their office managers, brokers, and super admins are notified immediately.
 
-Office managers can reset MFA for agents in their office. Brokers and super admins can reset anyone except themselves. A reset also clears remembered devices and browser sessions. If the only super admin is locked out:
+Passing the challenge sets a session flag that lasts until logout or a password change, so the panel does not ask again every 15 minutes. A remembered device sets that same flag and nothing else. Creating an API token still asks for a fresh code, or the current password when MFA is off, unless this session already entered a code or password in the last 15 minutes. Laravel's separate "Remember me" checkbox still has to pass the MFA challenge on the next visit. Revoking a token does not ask again. API requests that already have a bearer token do not go through the login challenge.
+
+When `MFA_EMAIL_CODES` is off, an email-code enrollment does not count as MFA. App and recovery codes still work. An account that only had email codes is not sent to a challenge it cannot finish. An admin reset is how that person enrolls an authenticator app again.
+
+Office managers can reset MFA for agents in their office. Brokers and super admins can reset anyone except themselves. A reset also clears remembered devices and browser sessions. If the only super admin is locked out, the break-glass command below clears the account. That row is attributed to the console, with no user id and a note that it was the break-glass CLI:
 
 ```bash
 php artisan mfa:reset superadmin@example.com
 ```
 
 **Audit log.** Settings → Audit log is visible to office managers, brokers, and super admins. Agents do not get the page or the navigation item. An office manager sees that office only. A row from another office, or a firm-wide row with no office, is not found. Brokers and super admins see every office. The log records creates, edits, deletes, restores, and permanent deletes for leads, sales, commission splits, users, offices, action plans, milestone templates, saved lists, intake endpoints, and API tokens, plus sign-ins, MFA changes, exports, document downloads, bulk actions, and CSV import or undo. Passwords, tokens, and MFA secrets are stored as `[redacted]` / `[changed]`. Lead notes are marked changed and are not copied in full. Rows cannot be edited or deleted in the app. A daily prune removes rows older than 24 months. The lead activity timeline is unchanged.
+
+CSV downloads prefix a cell with `'` when it starts with `=`, `+`, `-`, `@`, a tab, or a carriage return, so a spreadsheet does not treat the cell as a formula. The audit log, commission statements, analytics exports, and the import error report share that helper.
+
+The application refuses updates and deletes on audit rows. That does not stop a database login that can write SQL. On deploy, use a database user that cannot `UPDATE` or `DELETE` `audit_logs`, or add triggers that reject those statements. This repository does not ship those triggers.
 
 ## Tech stack
 

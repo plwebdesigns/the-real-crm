@@ -4,6 +4,7 @@ namespace App\Filament\Widgets\Concerns;
 
 use App\Enums\AnalyticsPeriod;
 use App\Models\User;
+use App\Support\CsvFormula;
 use Filament\Support\Icons\Heroicon;
 use Filament\Widgets\Concerns\InteractsWithPageFilters;
 use Illuminate\Support\Number;
@@ -124,10 +125,10 @@ trait AppliesAnalyticsLocationFilter
                 return;
             }
 
-            fputcsv($handle, $headings);
+            fputcsv($handle, CsvFormula::row($headings));
 
             foreach ($rows as $row) {
-                fputcsv($handle, $row);
+                fputcsv($handle, CsvFormula::row($row));
             }
 
             fclose($handle);

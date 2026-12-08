@@ -18,6 +18,19 @@ return [
 
     /*
     |--------------------------------------------------------------------------
+    | Demo mode
+    |--------------------------------------------------------------------------
+    |
+    | The public demo sets MFA_DEMO_MODE=true. Enforcement is forced off, and
+    | nobody can enroll, remember a device, or turn on email codes, so a
+    | visitor cannot lock a shared demo account.
+    |
+    */
+
+    'demo_mode' => filter_var(env('MFA_DEMO_MODE', false), FILTER_VALIDATE_BOOL),
+
+    /*
+    |--------------------------------------------------------------------------
     | Email authentication codes
     |--------------------------------------------------------------------------
     |
