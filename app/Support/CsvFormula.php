@@ -27,6 +27,10 @@ final class CsvFormula
             return '';
         }
 
+        if (is_numeric($string)) {
+            return $string;
+        }
+
         $first = $string[0];
 
         if (in_array($first, ['=', '+', '-', '@', "\t", "\r"], true)) {

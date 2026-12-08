@@ -29,6 +29,7 @@ enum AuditEvent: string implements HasLabel
     case MfaRecoveryCodeUsed = 'mfa_recovery_code_used';
     case MfaChallengeFailed = 'mfa_challenge_failed';
     case MfaLocked = 'mfa_locked';
+    case MfaUnlocked = 'mfa_unlocked';
     case MfaResetByAdmin = 'mfa_reset_by_admin';
     case MfaDeviceRemembered = 'mfa_device_remembered';
     case MfaDeviceForgotten = 'mfa_device_forgotten';

@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Filament\Pages\CreatePassword;
 use App\Models\User;
+use App\Support\Audit\DemoPrivacy;
 use App\Support\Mfa\MfaGateResponse;
 use App\Support\Mfa\MfaPolicy;
 use Closure;
@@ -23,7 +24,7 @@ class EnsureMfaPolicySatisfied
         $user = $request->user();
         $panel = Filament::getCurrentPanel() ?? Filament::getDefaultPanel();
 
-        if (config('security.demo_mode') || ! $user instanceof User || $panel === null) {
+        if (DemoPrivacy::enabled() || ! $user instanceof User || $panel === null) {
             return $next($request);
         }
 

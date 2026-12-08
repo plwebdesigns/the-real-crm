@@ -22,6 +22,7 @@ use App\Models\User;
 use App\Observers\AuditObserver;
 use App\Support\ActionPlanEnroller;
 use App\Support\Audit\AuditContext;
+use App\Support\Audit\DemoPrivacy;
 use App\Support\PendingActionPlanEnrollments;
 use App\Support\SaleDocumentChecklist;
 use Filament\Auth\Http\Responses\Contracts\EmailVerificationResponse as EmailVerificationResponseContract;
@@ -57,6 +58,9 @@ class AppServiceProvider extends ServiceProvider
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
 
         Event::subscribe(AuditAuthEvents::class);
+
+        // Logs a warning and does nothing else when production has MFA_DEMO_MODE set.
+        DemoPrivacy::enabled();
 
         $this->registerAuditObservers();
 

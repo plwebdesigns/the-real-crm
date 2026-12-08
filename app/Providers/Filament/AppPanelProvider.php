@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\AppAuthentication;
 use App\Filament\Auth\Login;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Pages\EditProfile;
@@ -22,7 +23,7 @@ use App\Http\Middleware\EnsureMfaPolicySatisfied;
 use App\Http\Middleware\EnsurePasswordIsSet;
 use App\Models\User;
 use App\Notifications\Mfa\EmailAuthenticationCode;
-use Filament\Auth\MultiFactor\App\AppAuthentication;
+use App\Support\Audit\DemoPrivacy;
 use Filament\Auth\MultiFactor\Email\EmailAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
@@ -51,7 +52,7 @@ class AppPanelProvider extends PanelProvider
             ->path('')
             ->login(Login::class)
             ->multiFactorAuthentication(function (): array {
-                if (config('security.demo_mode')) {
+                if (DemoPrivacy::enabled()) {
                     return [];
                 }
 

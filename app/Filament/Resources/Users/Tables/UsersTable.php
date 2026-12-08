@@ -72,6 +72,7 @@ class UsersTable
             ->recordActions([
                 EditAction::make(),
                 self::resetMfaAction(),
+                self::unlockMfaAction(),
                 self::deactivateAction(),
                 self::reactivateAction(),
             ]);
@@ -96,6 +97,28 @@ class UsersTable
                 }
 
                 app(MfaReset::class)->reset($actor, $record);
+            });
+    }
+
+    public static function unlockMfaAction(): Action
+    {
+        return Action::make('unlockMfa')
+            ->label('Unlock MFA')
+            ->icon(Heroicon::OutlinedLockOpen)
+            ->color('gray')
+            ->requiresConfirmation()
+            ->modalHeading('Unlock multi-factor authentication')
+            ->modalDescription('This clears a lock from too many failed codes. Their authenticator, recovery codes, and remembered devices stay in place.')
+            ->visible(fn (User $record): bool => auth()->user()?->can('resetMfa', $record) ?? false)
+            ->authorize(fn (User $record): bool => auth()->user()?->can('resetMfa', $record) ?? false)
+            ->action(function (User $record): void {
+                $actor = auth()->user();
+
+                if (! $actor instanceof User) {
+                    return;
+                }
+
+                app(MfaReset::class)->unlock($actor, $record);
             });
     }
 

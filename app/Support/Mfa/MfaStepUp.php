@@ -46,8 +46,7 @@ final class MfaStepUp
                 ->label('Current password')
                 ->password()
                 ->revealable()
-                ->required()
-                ->currentPassword(),
+                ->required(),
         ];
     }
 
@@ -86,14 +85,23 @@ final class MfaStepUp
             return;
         }
 
+        if ($guard->tooManyPasswordAttempts($user)) {
+            throw ValidationException::withMessages([
+                'current_password' => 'Too many attempts. Try again in a minute.',
+            ]);
+        }
+
         $password = is_string($data['current_password'] ?? null) ? $data['current_password'] : '';
 
         if (! Hash::check($password, $user->password)) {
+            $guard->recordPasswordFailure($user);
+
             throw ValidationException::withMessages([
                 'current_password' => 'The password is incorrect.',
             ]);
         }
 
+        $guard->clearPasswordAttempts($user);
         $this->confirmation->confirm();
     }
 }

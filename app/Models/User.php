@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Enums\UserRole;
+use App\Support\Audit\DemoPrivacy;
 use App\Support\Mfa\RememberedDevices;
 use Database\Factories\UserFactory;
 use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
@@ -83,7 +84,7 @@ class User extends Authenticatable implements FilamentUser, HasAppAuthentication
 
     public function hasEnabledMfa(): bool
     {
-        if (config('security.demo_mode')) {
+        if (DemoPrivacy::enabled()) {
             return false;
         }
 

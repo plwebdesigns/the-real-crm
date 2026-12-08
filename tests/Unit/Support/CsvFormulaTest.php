@@ -29,8 +29,10 @@ class CsvFormulaTest extends TestCase
     {
         return [
             'equals' => ['=1+1', "'=1+1"],
-            'plus' => ['+1', "'+1"],
-            'minus' => ['-1', "'-1"],
+            'plus number' => ['+1', '+1'],
+            'minus number' => ['-12.50', '-12.50'],
+            'plus command' => ['+cmd', "'+cmd"],
+            'minus command' => ['-1+cmd', "'-1+cmd"],
             'at' => ['@cmd', "'@cmd"],
             'tab' => ["\tcmd", "'\tcmd"],
             'return' => ["\rcmd", "'\rcmd"],

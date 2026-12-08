@@ -18,6 +18,7 @@ class EditUser extends EditRecord
     {
         return [
             UsersTable::resetMfaAction(),
+            UsersTable::unlockMfaAction(),
             UsersTable::deactivateAction(),
             UsersTable::reactivateAction(),
         ];

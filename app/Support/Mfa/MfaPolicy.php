@@ -3,12 +3,13 @@
 namespace App\Support\Mfa;
 
 use App\Models\User;
+use App\Support\Audit\DemoPrivacy;
 
 final class MfaPolicy
 {
     public function enforcementEnabled(): bool
     {
-        if (config('security.demo_mode')) {
+        if (DemoPrivacy::enabled()) {
             return false;
         }
 

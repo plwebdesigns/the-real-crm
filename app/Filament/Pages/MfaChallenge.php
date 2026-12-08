@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Models\User;
+use App\Support\Audit\DemoPrivacy;
 use App\Support\Mfa\MfaAttemptGuard;
 use App\Support\Mfa\MfaConfirmation;
 use App\Support\Mfa\MfaReset;
@@ -62,8 +63,10 @@ class MfaChallenge extends Page
             return;
         }
 
-        if (app(MfaConfirmation::class)->isFresh()) {
-            $this->redirect(Filament::getUrl());
+        if (app(MfaConfirmation::class)->hasPassed($user)) {
+            $this->redirect(redirect()->intended(Filament::getUrl())->getTargetUrl());
+
+            return;
         }
 
         $this->form->fill();
@@ -80,7 +83,7 @@ class MfaChallenge extends Page
                     ->autocomplete('one-time-code'),
                 Checkbox::make('rememberDevice')
                     ->label('Remember this device for '.config('security.remember_device_days').' days')
-                    ->visible(fn (): bool => ! config('security.demo_mode')),
+                    ->visible(fn (): bool => ! DemoPrivacy::enabled()),
             ]);
     }
 
@@ -126,9 +129,18 @@ class MfaChallenge extends Page
         $data = $this->form->getState();
         $guard = app(MfaAttemptGuard::class);
 
-        if ($guard->isLocked($user) || $guard->tooManyPerMinute($user)) {
+        if ($guard->isLocked($user)) {
             Notification::make()
-                ->title('Too many attempts. Try again later.')
+                ->title($guard->lockoutMessage($user))
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        if ($guard->tooManyPerMinute($user)) {
+            Notification::make()
+                ->title('Too many attempts. Try again in a minute.')
                 ->danger()
                 ->send();
 
@@ -148,7 +160,7 @@ class MfaChallenge extends Page
         app(MfaConfirmation::class)->pass($user);
         app(MfaConfirmation::class)->confirm();
 
-        if (($data['rememberDevice'] ?? false) === true && ! config('security.demo_mode')) {
+        if (($data['rememberDevice'] ?? false) === true && ! DemoPrivacy::enabled()) {
             app(RememberedDevices::class)->remember($user);
         }
 

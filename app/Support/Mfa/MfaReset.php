@@ -17,6 +17,7 @@ final class MfaReset
         private AuditLogger $logger,
         private AuditContext $context,
         private RememberedDevices $devices,
+        private MfaAttemptGuard $attempts,
     ) {}
 
     public function reset(?User $actor, User $target, string $source = 'admin', ?string $note = null): void
@@ -35,6 +36,7 @@ final class MfaReset
         }
 
         $this->devices->forgetAll($target, $source);
+        $this->attempts->clear($target);
         DB::table('sessions')->where('user_id', $target->getKey())->delete();
 
         $metadata = ['source' => $source];
@@ -48,6 +50,15 @@ final class MfaReset
         }
 
         $this->logger->record(AuditEvent::MfaResetByAdmin, $target, [], $metadata, actor: $actor);
+    }
+
+    public function unlock(User $actor, User $target): void
+    {
+        $this->attempts->clear($target);
+
+        $this->logger->record(AuditEvent::MfaUnlocked, $target, [], [
+            'source' => 'admin',
+        ], actor: $actor);
     }
 
     public function userHasApp(User $user): bool

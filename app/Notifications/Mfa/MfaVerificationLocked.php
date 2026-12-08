@@ -10,7 +10,7 @@ class MfaVerificationLocked extends Notification
 {
     public function __construct(
         public string $accountName,
-        public int $cooldownMinutes,
+        public string $lockedUntil,
     ) {}
 
     /**
@@ -42,6 +42,6 @@ class MfaVerificationLocked extends Notification
 
     private function message(): string
     {
-        return "{$this->accountName}'s sign-in codes are locked for {$this->cooldownMinutes} minutes after too many failures.";
+        return "{$this->accountName}'s sign-in codes are locked until {$this->lockedUntil}. Ask an office manager or broker to unlock the account.";
     }
 }

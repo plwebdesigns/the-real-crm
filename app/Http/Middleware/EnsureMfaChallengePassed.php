@@ -4,6 +4,7 @@ namespace App\Http\Middleware;
 
 use App\Filament\Pages\MfaChallenge;
 use App\Models\User;
+use App\Support\Audit\DemoPrivacy;
 use App\Support\Mfa\MfaConfirmation;
 use App\Support\Mfa\MfaGateResponse;
 use App\Support\Mfa\RememberedDevices;
@@ -30,7 +31,7 @@ class EnsureMfaChallengePassed
         $user = $request->user();
         $panel = Filament::getCurrentPanel() ?? Filament::getDefaultPanel();
 
-        if (config('security.demo_mode') || ! $user instanceof User || $panel === null || ! $user->hasEnabledMfa()) {
+        if (DemoPrivacy::enabled() || ! $user instanceof User || $panel === null || ! $user->hasEnabledMfa()) {
             return $next($request);
         }
 

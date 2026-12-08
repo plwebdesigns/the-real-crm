@@ -7,8 +7,10 @@ use App\Enums\UserRole;
 use App\Models\User;
 use App\Notifications\Mfa\MfaVerificationLocked;
 use App\Support\Audit\AuditLogger;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\RateLimiter;
+use Throwable;
 
 /**
  * Five tries a minute, ten an hour, and twenty a day. The longer caps lock
@@ -55,7 +57,46 @@ final class MfaAttemptGuard
         RateLimiter::clear($this->minuteKey($user));
         RateLimiter::clear($this->hourKey($user));
         RateLimiter::clear($this->dayKey($user));
+        RateLimiter::clear($this->passwordKey($user));
         Cache::forget($this->lockKey($user));
+    }
+
+    public function tooManyPasswordAttempts(User $user): bool
+    {
+        return RateLimiter::tooManyAttempts($this->passwordKey($user), 5)
+            || RateLimiter::tooManyAttempts($this->minuteKey($user), 5);
+    }
+
+    public function recordPasswordFailure(User $user): void
+    {
+        RateLimiter::hit($this->passwordKey($user), 60);
+        RateLimiter::hit($this->minuteKey($user), 60);
+    }
+
+    public function clearPasswordAttempts(User $user): void
+    {
+        RateLimiter::clear($this->passwordKey($user));
+    }
+
+    public function lockoutMessage(User $user): string
+    {
+        $until = $this->lockedUntil($user);
+        $when = $until instanceof Carbon
+            ? $until->timezone((string) config('app.timezone'))->format('M j, Y g:i A')
+            : 'the lock expires';
+
+        return "Multi-factor verification is locked until {$when}. Ask an office manager or broker to unlock it.";
+    }
+
+    public function lockedUntil(User $user): ?Carbon
+    {
+        $value = Cache::get($this->lockKey($user));
+
+        if (! is_array($value) || ! isset($value['expires_at']) || ! is_string($value['expires_at'])) {
+            return null;
+        }
+
+        return Carbon::parse($value['expires_at']);
     }
 
     private function recordLongerWindow(User $user): void
@@ -80,18 +121,31 @@ final class MfaAttemptGuard
             return;
         }
 
-        Cache::put($this->lockKey($user), $window, $seconds);
+        $expiresAt = now()->addSeconds($seconds);
+
+        Cache::put($this->lockKey($user), [
+            'window' => $window,
+            'expires_at' => $expiresAt->toIso8601String(),
+        ], $seconds);
 
         $this->logger->record(AuditEvent::MfaLocked, $user, [], [
             'window' => $window,
             'cooldown_seconds' => $seconds,
         ]);
 
-        $notification = new MfaVerificationLocked($user->name, (int) ceil($seconds / 60));
-        $user->notify($notification);
+        $notification = new MfaVerificationLocked(
+            $user->name,
+            $expiresAt->timezone((string) config('app.timezone'))->format('M j, Y g:i A'),
+        );
 
-        foreach ($this->adminsFor($user) as $admin) {
-            $admin->notify($notification);
+        try {
+            $user->notify($notification);
+
+            foreach ($this->adminsFor($user) as $admin) {
+                $admin->notify($notification);
+            }
+        } catch (Throwable $exception) {
+            report($exception);
         }
     }
 
@@ -135,5 +189,10 @@ final class MfaAttemptGuard
     private function lockKey(User $user): string
     {
         return 'mfa-verification-lock:'.$user->getKey();
+    }
+
+    private function passwordKey(User $user): string
+    {
+        return 'mfa-password-step-up:'.$user->getKey().'|'.(request()->ip() ?? 'unknown');
     }
 }
