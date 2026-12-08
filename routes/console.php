@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\IdempotencyKey;
 use Illuminate\Support\Facades\Schedule;
 
@@ -16,5 +17,5 @@ Schedule::command('tasks:send-due-reminders')
 Schedule::command('migrate:fresh --seed')->dailyAt('03:00')->environments(['staging']);
 
 Schedule::command('model:prune', [
-    '--model' => [IdempotencyKey::class],
+    '--model' => [IdempotencyKey::class, AuditLog::class],
 ])->daily();

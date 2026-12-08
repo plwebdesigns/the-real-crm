@@ -7,6 +7,7 @@ use App\Filament\Widgets\Concerns\AppliesAnalyticsLocationFilter;
 use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\User;
+use App\Support\Audit\AuditLogger;
 use App\Support\SpeedToLead;
 use App\Support\SpeedToLeadSummary;
 use Carbon\CarbonInterface;
@@ -159,6 +160,11 @@ class LeadSourcePerformanceTable extends TableWidget
     private function exportCsv(): StreamedResponse
     {
         $records = $this->getTableQueryForExport()->get();
+
+        app(AuditLogger::class)->export('lead_source_performance', $records->count(), [
+            'period' => $this->selectedPeriod()->value,
+            'location_id' => $this->selectedLocationId(),
+        ]);
 
         return $this->downloadCsv(
             'lead-sources.csv',

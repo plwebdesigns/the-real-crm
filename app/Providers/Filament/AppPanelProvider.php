@@ -2,6 +2,7 @@
 
 namespace App\Providers\Filament;
 
+use App\Filament\Auth\Login;
 use App\Filament\Pages\Dashboard;
 use App\Filament\Pages\EditProfile;
 use App\Filament\Widgets\AssignedLeadsTable;
@@ -16,8 +17,13 @@ use App\Http\Controllers\LeadImportSampleController;
 use App\Http\Controllers\MailgunInboundWebhookController;
 use App\Http\Controllers\SaleDocumentController;
 use App\Http\Controllers\StoreLeadImportController;
+use App\Http\Middleware\EnsureMfaChallengePassed;
+use App\Http\Middleware\EnsureMfaPolicySatisfied;
 use App\Http\Middleware\EnsurePasswordIsSet;
 use App\Models\User;
+use App\Notifications\Mfa\EmailAuthenticationCode;
+use Filament\Auth\MultiFactor\App\AppAuthentication;
+use Filament\Auth\MultiFactor\Email\EmailAuthentication;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
@@ -43,7 +49,22 @@ class AppPanelProvider extends PanelProvider
             ->default()
             ->id('app')
             ->path('')
-            ->login()
+            ->login(Login::class)
+            ->multiFactorAuthentication(function (): array {
+                $providers = [
+                    AppAuthentication::make()
+                        ->recoverable()
+                        ->recoveryCodeCount(8),
+                ];
+
+                if (config('security.mfa_email_codes')) {
+                    $providers[] = EmailAuthentication::make()
+                        ->codeNotification(EmailAuthenticationCode::class);
+                }
+
+                return $providers;
+            }, isRequired: true)
+            ->multiFactorAuthenticationRequiredMiddlewareName(EnsureMfaPolicySatisfied::class)
             ->passwordReset()
             ->emailVerification()
             ->profile(EditProfile::class)
@@ -129,6 +150,7 @@ class AppPanelProvider extends PanelProvider
             ->authMiddleware([
                 Authenticate::class,
                 EnsurePasswordIsSet::class,
+                EnsureMfaChallengePassed::class,
             ]);
     }
 }

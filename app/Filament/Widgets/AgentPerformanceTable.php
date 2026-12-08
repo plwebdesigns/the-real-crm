@@ -8,6 +8,7 @@ use App\Models\Lead;
 use App\Models\Sale;
 use App\Models\SaleUser;
 use App\Models\User;
+use App\Support\Audit\AuditLogger;
 use App\Support\SpeedToLead;
 use App\Support\SpeedToLeadSummary;
 use Carbon\CarbonInterface;
@@ -241,6 +242,11 @@ class AgentPerformanceTable extends TableWidget
     private function exportCsv(): StreamedResponse
     {
         $records = $this->getTableQueryForExport()->get();
+
+        app(AuditLogger::class)->export('agent_performance', $records->count(), [
+            'period' => $this->selectedPeriod()->value,
+            'location_id' => $this->selectedLocationId(),
+        ]);
 
         return $this->downloadCsv(
             'agent-performance.csv',

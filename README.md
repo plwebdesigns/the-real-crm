@@ -200,6 +200,24 @@ curl "https://therealcrm.longoapps.com/api/v1/leads" \
 
 The same call with a token for `downtownadmin@example.com` returns the Downtown office. A token for `demo@example.com` does not include another Downtown agent's leads, because that office limits agents to assigned leads. Locally, use `http://127.0.0.1:8000` in place of the demo host.
 
+## Security
+
+Sign-in can require a second factor, and the audit log records who changed or exported what.
+
+**Multi-factor authentication.** The profile page offers an authenticator app (time-based codes and 8 recovery codes). Email codes are built, but they stay off until `MFA_EMAIL_CODES=true` and a real mailer replaces the default `log` mailer. Codes are sent immediately, not queued. Super admins, brokers, and office managers have to finish setup before they can use the panel. Agents do not, unless Office settings has **Require MFA for everyone in this office** turned on. Turning that off does not disable MFA someone already set up. Brokers and super admins with no office follow the role rule only.
+
+`MFA_ENFORCEMENT=on` is the default. Set `MFA_ENFORCEMENT=off` on the public demo so the accounts on the login page still sign in with a password alone. Anyone who turned MFA on is still asked for a code. Production stays on.
+
+After a password, a user with MFA on can tick **Remember this device** for 30 days. Laravel's separate "Remember me" checkbox still has to pass the MFA challenge on the next visit. Creating an API token asks for a current code, or the current password when MFA is off, unless this session already passed a check in the last 15 minutes. Revoking a token does not ask again. API requests that already have a bearer token do not go through the login challenge.
+
+Office managers can reset MFA for agents in their office. Brokers and super admins can reset anyone except themselves. A reset also clears remembered devices and browser sessions. If the only super admin is locked out:
+
+```bash
+php artisan mfa:reset superadmin@example.com
+```
+
+**Audit log.** Settings → Audit log is visible to office managers, brokers, and super admins. Agents do not get the page or the navigation item. An office manager sees that office only. A row from another office, or a firm-wide row with no office, is not found. Brokers and super admins see every office. The log records creates, edits, deletes, restores, and permanent deletes for leads, sales, commission splits, users, offices, action plans, milestone templates, saved lists, intake endpoints, and API tokens, plus sign-ins, MFA changes, exports, document downloads, bulk actions, and CSV import or undo. Passwords, tokens, and MFA secrets are stored as `[redacted]` / `[changed]`. Lead notes are marked changed and are not copied in full. Rows cannot be edited or deleted in the app. A daily prune removes rows older than 24 months. The lead activity timeline is unchanged.
+
 ## Tech stack
 
 Versions below are the ones locked in `composer.lock` and `package-lock.json`.

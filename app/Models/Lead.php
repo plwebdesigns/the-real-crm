@@ -285,6 +285,7 @@ class Lead extends Model
     public function agents(): BelongsToMany
     {
         return $this->belongsToMany(User::class)
+            ->using(LeadUser::class)
             ->withTimestamps();
     }
 

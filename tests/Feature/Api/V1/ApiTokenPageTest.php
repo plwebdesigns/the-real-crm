@@ -25,6 +25,7 @@ class ApiTokenPageTest extends TestCase
         $component->callAction(TestAction::make('createToken')->table(), [
             'name' => 'Phone',
             'full_access' => true,
+            'current_password' => 'password',
         ]);
 
         $plain = $component->get('plainTextToken');
@@ -74,6 +75,7 @@ class ApiTokenPageTest extends TestCase
             'name' => 'Zapier',
             'full_access' => true,
             'location_id' => $westside->id,
+            'current_password' => 'password',
         ]);
 
         $token = PersonalAccessToken::query()->first();
@@ -92,6 +94,7 @@ class ApiTokenPageTest extends TestCase
             'name' => 'Website',
             'full_access' => false,
             'abilities' => ['leads:read', 'lookups:read'],
+            'current_password' => 'password',
         ]);
 
         $token = PersonalAccessToken::query()->first();

@@ -8,6 +8,7 @@ use App\Models\Location;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
 use App\Support\Api\ApiTokenIssuer;
+use App\Support\Mfa\MfaStepUp;
 use BackedEnum;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
@@ -105,6 +106,7 @@ class IntegrationTokens extends Page implements HasTable
                             ->placeholder('No pin')
                             ->visible(fn (): bool => auth()->user()?->seesAllOffices() ?? false)
                             ->helperText('Leave this empty for every office the owner can already see.'),
+                        ...$this->stepUpFields(),
                     ])
                     ->action(function (array $data): void {
                         $user = auth()->user();
@@ -112,6 +114,8 @@ class IntegrationTokens extends Page implements HasTable
                         if (! $user instanceof User) {
                             return;
                         }
+
+                        app(MfaStepUp::class)->assertConfirmed($user, $data);
 
                         $abilities = ($data['full_access'] ?? false)
                             ? ['*']
@@ -160,6 +164,20 @@ class IntegrationTokens extends Page implements HasTable
                         }
                     }),
             ]);
+    }
+
+    /**
+     * @return list<mixed>
+     */
+    private function stepUpFields(): array
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        return app(MfaStepUp::class)->fields($user);
     }
 
     /**

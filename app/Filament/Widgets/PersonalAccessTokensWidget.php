@@ -7,6 +7,7 @@ use App\Models\Location;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
 use App\Support\Api\ApiTokenIssuer;
+use App\Support\Mfa\MfaStepUp;
 use Filament\Actions\Action;
 use Filament\Forms\Components\CheckboxList;
 use Filament\Forms\Components\Select;
@@ -115,6 +116,7 @@ class PersonalAccessTokensWidget extends TableWidget
                 ->options(fn (): array => $this->pinOptions())
                 ->placeholder('No pin')
                 ->helperText('A pin only removes offices. It cannot grant access you do not already have.'),
+            ...$this->stepUpFields(),
         ];
     }
 
@@ -128,6 +130,8 @@ class PersonalAccessTokensWidget extends TableWidget
         if (! $user instanceof User) {
             return;
         }
+
+        app(MfaStepUp::class)->assertConfirmed($user, $data);
 
         $abilities = ($data['full_access'] ?? false)
             ? ['*']
@@ -185,6 +189,20 @@ class PersonalAccessTokensWidget extends TableWidget
         }
 
         return $query->pluck('name', 'id')->all();
+    }
+
+    /**
+     * @return list<mixed>
+     */
+    protected function stepUpFields(): array
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return [];
+        }
+
+        return app(MfaStepUp::class)->fields($user);
     }
 
     protected function abilityLabel(PersonalAccessToken $token): string

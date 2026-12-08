@@ -1,0 +1,155 @@
+<?php
+
+namespace App\Filament\Pages;
+
+use App\Models\User;
+use App\Support\Mfa\MfaConfirmation;
+use App\Support\Mfa\MfaReset;
+use App\Support\Mfa\RememberedDevices;
+use Filament\Actions\Action;
+use Filament\Facades\Filament;
+use Filament\Forms\Components\Checkbox;
+use Filament\Forms\Components\TextInput;
+use Filament\Notifications\Notification;
+use Filament\Pages\Page;
+use Filament\Schemas\Components\Actions;
+use Filament\Schemas\Components\EmbeddedSchema;
+use Filament\Schemas\Components\Form;
+use Filament\Schemas\Schema;
+use Illuminate\Contracts\Support\Htmlable;
+use Illuminate\Support\Facades\RateLimiter;
+use Illuminate\Validation\ValidationException;
+
+/**
+ * @property-read Schema $form
+ */
+class MfaChallenge extends Page
+{
+    protected static bool $shouldRegisterNavigation = false;
+
+    protected static ?string $slug = 'multi-factor-challenge';
+
+    protected static ?string $title = 'Multi-factor authentication';
+
+    protected static string $layout = 'filament-panels::components.layout.simple';
+
+    protected string $view = 'filament-panels::pages.simple';
+
+    /**
+     * @var array<string, mixed>|null
+     */
+    public ?array $data = [];
+
+    public function hasLogo(): bool
+    {
+        return true;
+    }
+
+    public static function canAccess(): bool
+    {
+        $user = auth()->user();
+
+        return $user instanceof User && $user->hasEnabledMfa();
+    }
+
+    public function mount(): void
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User || ! $user->hasEnabledMfa()) {
+            $this->redirect(Filament::getUrl());
+
+            return;
+        }
+
+        if (app(MfaConfirmation::class)->isFresh()) {
+            $this->redirect(Filament::getUrl());
+        }
+
+        $this->form->fill();
+    }
+
+    public function form(Schema $schema): Schema
+    {
+        return $schema
+            ->components([
+                TextInput::make('code')
+                    ->label('Authentication code')
+                    ->helperText('Use the code from your authenticator app, a recovery code, or an email code.')
+                    ->required()
+                    ->autocomplete('one-time-code'),
+                Checkbox::make('rememberDevice')
+                    ->label('Remember this device for '.config('security.remember_device_days').' days'),
+            ]);
+    }
+
+    public function defaultForm(Schema $schema): Schema
+    {
+        return $schema->statePath('data');
+    }
+
+    public function content(Schema $schema): Schema
+    {
+        return $schema->components([
+            Form::make([EmbeddedSchema::make('form')])
+                ->id('form')
+                ->livewireSubmitHandler('confirm')
+                ->footer([
+                    Actions::make([
+                        Action::make('confirm')
+                            ->label('Continue')
+                            ->submit('confirm'),
+                    ])->fullWidth(),
+                ]),
+        ]);
+    }
+
+    public function getHeading(): string|Htmlable|null
+    {
+        return 'Confirm it\'s you';
+    }
+
+    public function getSubheading(): string|Htmlable|null
+    {
+        return 'This browser was remembered, but multi-factor authentication is still required.';
+    }
+
+    public function confirm(): void
+    {
+        $user = auth()->user();
+
+        if (! $user instanceof User) {
+            return;
+        }
+
+        $data = $this->form->getState();
+        $key = 'filament-multi-factor-challenge:'.$user->getAuthIdentifier();
+
+        if (RateLimiter::tooManyAttempts($key, 5)) {
+            Notification::make()
+                ->title('Too many attempts. Try again shortly.')
+                ->danger()
+                ->send();
+
+            return;
+        }
+
+        RateLimiter::hit($key);
+
+        $code = is_string($data['code'] ?? null) ? $data['code'] : '';
+
+        if (! app(MfaReset::class)->verifyCode($user, $code)) {
+            throw ValidationException::withMessages([
+                'data.code' => 'That authentication code is invalid.',
+            ]);
+        }
+
+        app(MfaConfirmation::class)->confirm();
+
+        if (($data['rememberDevice'] ?? false) === true) {
+            app(RememberedDevices::class)->remember($user);
+        }
+
+        $this->redirect(Filament::getUrl());
+    }
+}

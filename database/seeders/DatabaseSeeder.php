@@ -2,6 +2,7 @@
 
 namespace Database\Seeders;
 
+use App\Support\Audit\AuditContext;
 use Illuminate\Database\Console\Seeds\WithoutModelEvents;
 use Illuminate\Database\Seeder;
 
@@ -14,16 +15,25 @@ class DatabaseSeeder extends Seeder
      */
     public function run(): void
     {
-        $this->call([
-            LocationSeeder::class,
-            UserSeeder::class,
-            LookupSeeder::class,
-            LeadSeeder::class,
-            IntakeSeeder::class,
-            SaleSeeder::class,
-            TaskSeeder::class,
-            ActionPlanSeeder::class,
-            MilestoneSeeder::class,
-        ]);
+        $audit = app(AuditContext::class);
+        $audit->suspend();
+
+        try {
+            $this->call([
+                LocationSeeder::class,
+                UserSeeder::class,
+                LookupSeeder::class,
+                LeadSeeder::class,
+                IntakeSeeder::class,
+                SaleSeeder::class,
+                TaskSeeder::class,
+                ActionPlanSeeder::class,
+                MilestoneSeeder::class,
+            ]);
+        } finally {
+            $audit->resume();
+        }
+
+        $this->call(AuditLogSeeder::class);
     }
 }

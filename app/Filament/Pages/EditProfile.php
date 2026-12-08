@@ -3,6 +3,7 @@
 namespace App\Filament\Pages;
 
 use App\Filament\Widgets\PersonalAccessTokensWidget;
+use App\Filament\Widgets\RememberedDevicesWidget;
 use Filament\Auth\Pages\EditProfile as BaseEditProfile;
 use Filament\Forms\Components\Toggle;
 use Filament\Schemas\Components\Livewire;
@@ -33,6 +34,7 @@ class EditProfile extends BaseEditProfile
             ->components([
                 $this->getFormContentComponent(),
                 ...Arr::wrap($this->getMultiFactorAuthenticationContentComponent()),
+                Livewire::make(RememberedDevicesWidget::class)->key('remembered-devices'),
                 Livewire::make(PersonalAccessTokensWidget::class)->key('personal-access-tokens'),
             ]);
     }

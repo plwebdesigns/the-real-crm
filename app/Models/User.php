@@ -3,7 +3,14 @@
 namespace App\Models;
 
 use App\Enums\UserRole;
+use App\Support\Mfa\RememberedDevices;
 use Database\Factories\UserFactory;
+use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthentication;
+use Filament\Auth\MultiFactor\App\Concerns\InteractsWithAppAuthenticationRecovery;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthentication;
+use Filament\Auth\MultiFactor\App\Contracts\HasAppAuthenticationRecovery;
+use Filament\Auth\MultiFactor\Email\Concerns\InteractsWithEmailAuthentication;
+use Filament\Auth\MultiFactor\Email\Contracts\HasEmailAuthentication;
 use Filament\Auth\Notifications\VerifyEmail;
 use Filament\Facades\Filament;
 use Filament\Models\Contracts\FilamentUser;
@@ -19,15 +26,17 @@ use Illuminate\Database\Eloquent\Relations\BelongsToMany;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\URL;
+use Illuminate\Support\Str;
 use Laravel\Sanctum\HasApiTokens;
 
 #[Fillable(['name', 'email', 'password', 'role', 'location_id', 'receives_task_reminder_emails', 'routing_paused'])]
 #[Hidden(['password', 'remember_token'])]
-class User extends Authenticatable implements FilamentUser, MustVerifyEmail
+class User extends Authenticatable implements FilamentUser, HasAppAuthentication, HasAppAuthenticationRecovery, HasEmailAuthentication, MustVerifyEmail
 {
     /** @use HasFactory<UserFactory> */
-    use HasApiTokens, HasFactory, Notifiable;
+    use HasApiTokens, HasFactory, InteractsWithAppAuthentication, InteractsWithAppAuthenticationRecovery, InteractsWithEmailAuthentication, Notifiable;
 
     /**
      * @var array<string, mixed>
@@ -64,6 +73,17 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
                 $user->password_set_at = now();
             }
         });
+
+        static::updated(function (User $user): void {
+            if ($user->wasChanged('password')) {
+                app(RememberedDevices::class)->forgetAll($user, 'password_changed');
+            }
+        });
+    }
+
+    public function hasEnabledMfa(): bool
+    {
+        return filled($this->getAppAuthenticationSecret()) || $this->hasEmailAuthentication();
     }
 
     public function hasSetPassword(): bool
@@ -113,9 +133,15 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
             return;
         }
 
+        $this->tokens()->delete();
+        app(RememberedDevices::class)->forgetAll($this, 'deactivated');
+
         $this->forceFill([
             'deactivated_at' => now(),
+            'remember_token' => Str::random(60),
         ])->save();
+
+        DB::table('sessions')->where('user_id', $this->getKey())->delete();
     }
 
     public function reactivate(): void
@@ -235,6 +261,7 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
     public function leads(): BelongsToMany
     {
         return $this->belongsToMany(Lead::class)
+            ->using(LeadUser::class)
             ->withTimestamps();
     }
 
@@ -252,6 +279,14 @@ class User extends Authenticatable implements FilamentUser, MustVerifyEmail
     public function tasks(): HasMany
     {
         return $this->hasMany(Task::class);
+    }
+
+    /**
+     * @return HasMany<MfaRememberedDevice, $this>
+     */
+    public function rememberedDevices(): HasMany
+    {
+        return $this->hasMany(MfaRememberedDevice::class);
     }
 
     /**

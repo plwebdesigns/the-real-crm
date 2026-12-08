@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\AuditEvent;
 use App\Enums\LeadActivityType;
 use App\Enums\UserRole;
 use App\Filament\Resources\Leads\Schemas\LeadForm;
@@ -9,8 +10,10 @@ use App\Models\Lead;
 use App\Models\LeadSource;
 use App\Models\LeadStatus;
 use App\Models\User;
+use App\Support\Audit\AuditContext;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Collection;
+use Illuminate\Support\Str;
 
 /**
  * Applies one lead bulk change and writes a note only when a row changes.
@@ -28,6 +31,8 @@ final class LeadBulkChange
      */
     public function changeStatus(Collection $leads, User $actor, int $statusId, int $selectedCount): array
     {
+        $batch = $this->beginAuditBatch();
+
         if ($this->exceedsCap($leads, $selectedCount)) {
             return $this->capped();
         }
@@ -74,6 +79,8 @@ final class LeadBulkChange
      */
     public function changeSource(Collection $leads, User $actor, int $sourceId, int $selectedCount): array
     {
+        $batch = $this->beginAuditBatch();
+
         if ($this->exceedsCap($leads, $selectedCount)) {
             return $this->capped();
         }
@@ -121,6 +128,8 @@ final class LeadBulkChange
      */
     public function assignAgents(Collection $leads, User $actor, string $mode, array $agentIds, int $selectedCount): array
     {
+        $batch = $this->beginAuditBatch();
+
         if ($this->exceedsCap($leads, $selectedCount)) {
             return [
                 'updated' => 0,
@@ -245,6 +254,26 @@ final class LeadBulkChange
     /**
      * @param  Collection<int, Lead>  $leads
      */
+    /**
+     * One batch id for every lead this call changes. Cleared when the caller returns.
+     */
+    private function beginAuditBatch(): object
+    {
+        $context = app(AuditContext::class);
+        $context->batchId = (string) Str::ulid();
+        $context->leadEvent = AuditEvent::BulkUpdated;
+
+        return new class($context)
+        {
+            public function __construct(private AuditContext $context) {}
+
+            public function __destruct()
+            {
+                $this->context->clearBatch();
+            }
+        };
+    }
+
     private function exceedsCap(Collection $leads, int $selectedCount): bool
     {
         return $selectedCount > self::MaxRecords || $leads->count() > self::MaxRecords;

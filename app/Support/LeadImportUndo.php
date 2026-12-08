@@ -3,6 +3,7 @@
 namespace App\Support;
 
 use App\Enums\ActionPlanEndReason;
+use App\Enums\AuditEvent;
 use App\Enums\LeadImportRowOutcome;
 use App\Enums\LeadImportStatus;
 use App\Models\ActionPlanEnrollment;
@@ -10,6 +11,8 @@ use App\Models\Lead;
 use App\Models\LeadActivity;
 use App\Models\LeadImport;
 use App\Models\LeadImportRow;
+use App\Models\User;
+use App\Support\Audit\AuditLogger;
 use Illuminate\Support\Facades\Cache;
 
 class LeadImportUndo
@@ -49,6 +52,19 @@ class LeadImportUndo
                 'undone_at' => now(),
                 'options' => $options,
             ])->save();
+
+            $actor = auth()->user();
+
+            app(AuditLogger::class)->record(
+                AuditEvent::ImportUndone,
+                $import,
+                metadata: [
+                    'filename' => $import->original_filename,
+                    'notes' => count($notes),
+                ],
+                actor: $actor instanceof User ? $actor : $import->user,
+                locationId: $import->location_id,
+            );
         });
     }
 

@@ -3,6 +3,7 @@
 namespace App\Filament\Resources\Users\Tables;
 
 use App\Models\User;
+use App\Support\Mfa\MfaReset;
 use Filament\Actions\Action;
 use Filament\Actions\EditAction;
 use Filament\Support\Icons\Heroicon;
@@ -36,6 +37,11 @@ class UsersTable
                     ->label('Active')
                     ->boolean()
                     ->getStateUsing(fn (User $record): bool => ! $record->isDeactivated()),
+                TextColumn::make('mfa')
+                    ->label('MFA')
+                    ->badge()
+                    ->color(fn (User $record): string => $record->hasEnabledMfa() ? 'success' : 'gray')
+                    ->getStateUsing(fn (User $record): string => $record->hasEnabledMfa() ? 'On' : 'Off'),
                 TextColumn::make('created_at')
                     ->dateTime()
                     ->sortable()
@@ -65,9 +71,32 @@ class UsersTable
             ])
             ->recordActions([
                 EditAction::make(),
+                self::resetMfaAction(),
                 self::deactivateAction(),
                 self::reactivateAction(),
             ]);
+    }
+
+    public static function resetMfaAction(): Action
+    {
+        return Action::make('resetMfa')
+            ->label('Reset MFA')
+            ->icon(Heroicon::OutlinedShieldExclamation)
+            ->color('warning')
+            ->requiresConfirmation()
+            ->modalHeading('Reset multi-factor authentication')
+            ->modalDescription('This turns MFA off, forgets their remembered devices, and signs them out. They set it up again the next time they sign in if their role or office requires it.')
+            ->visible(fn (User $record): bool => auth()->user()?->can('resetMfa', $record) ?? false)
+            ->authorize(fn (User $record): bool => auth()->user()?->can('resetMfa', $record) ?? false)
+            ->action(function (User $record): void {
+                $actor = auth()->user();
+
+                if (! $actor instanceof User) {
+                    return;
+                }
+
+                app(MfaReset::class)->reset($actor, $record);
+            });
     }
 
     public static function deactivateAction(): Action

@@ -37,5 +37,7 @@
         <env name="PULSE_ENABLED" value="false"/>
         <env name="TELESCOPE_ENABLED" value="false"/>
         <env name="NIGHTWATCH_ENABLED" value="false"/>
+        <!-- Panel tests sign in as admins. Enforcement is covered with the flag on. -->
+        <env name="MFA_ENFORCEMENT" value="off" force="true"/>
     </php>
 </phpunit>

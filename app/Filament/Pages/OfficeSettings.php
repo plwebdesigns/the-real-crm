@@ -58,6 +58,7 @@ class OfficeSettings extends Page
         $this->form->fill([
             'location_id' => $location?->id,
             'agents_see_own_leads_only' => (bool) $location?->agents_see_own_leads_only,
+            'require_mfa_for_all' => (bool) $location?->require_mfa_for_all,
             'address' => $location?->address,
         ]);
     }
@@ -77,11 +78,15 @@ class OfficeSettings extends Page
                         $location = is_numeric($state) ? Location::query()->find((int) $state) : null;
 
                         $set('agents_see_own_leads_only', (bool) $location?->agents_see_own_leads_only);
+                        $set('require_mfa_for_all', (bool) $location?->require_mfa_for_all);
                         $set('address', $location?->address);
                     }),
                 Toggle::make('agents_see_own_leads_only')
                     ->label('Agents see only their own leads')
                     ->helperText('When this is on, agents in this office see, edit, and log activity only on leads assigned to them. Unassigned leads stay with office managers, brokers, and super admins. Sales stay assigned-only either way.'),
+                Toggle::make('require_mfa_for_all')
+                    ->label('Require MFA for everyone in this office')
+                    ->helperText('Agents in this office set up multi-factor authentication on their next visit. Turning this off does not disable MFA that someone already turned on.'),
                 Textarea::make('address')
                     ->label('Mailing address')
                     ->rows(3)
@@ -136,6 +141,7 @@ class OfficeSettings extends Page
 
         $location->update([
             'agents_see_own_leads_only' => (bool) ($data['agents_see_own_leads_only'] ?? false),
+            'require_mfa_for_all' => (bool) ($data['require_mfa_for_all'] ?? false),
             'address' => is_string($address) && trim($address) !== '' ? $address : null,
         ]);
 

@@ -39,6 +39,31 @@ class ConfigurationCacheTest extends TestCase
         }
     }
 
+    public function test_route_cache_registers_required_mfa_setup(): void
+    {
+        $cache = Process::path(base_path())
+            ->timeout(180)
+            ->run([PHP_BINARY, 'artisan', 'route:cache']);
+
+        try {
+            $this->assertTrue(
+                $cache->successful(),
+                $cache->errorOutput()."\n".$cache->output(),
+            );
+
+            $routes = Process::path(base_path())
+                ->timeout(180)
+                ->run([PHP_BINARY, 'artisan', 'route:list', '--name=set-up-required', '--json']);
+
+            $this->assertTrue($routes->successful(), $routes->errorOutput()."\n".$routes->output());
+            $this->assertStringContainsString('set-up-required', $routes->output());
+        } finally {
+            Process::path(base_path())
+                ->timeout(180)
+                ->run([PHP_BINARY, 'artisan', 'route:clear']);
+        }
+    }
+
     /**
      * @param  array<string, mixed>  $config
      * @return list<string>
