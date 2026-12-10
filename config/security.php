@@ -23,8 +23,10 @@ return [
     |
     | The public demo sets MFA_DEMO_MODE=true. Enforcement is forced off, and
     | nobody can enroll, remember a device, or turn on email codes, so a
-    | visitor cannot lock a shared demo account. APP_ENV=production ignores
-    | this flag and logs a warning. The application still boots.
+    | visitor cannot lock a shared demo account. An APP_ENV of production or
+    | prod, in any capitalization, ignores this flag and logs a warning.
+    | The check reads the application environment, so it still applies after
+    | config:cache. The application still boots.
     |
     */
 

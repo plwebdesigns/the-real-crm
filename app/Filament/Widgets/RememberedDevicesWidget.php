@@ -45,6 +45,7 @@ class RememberedDevicesWidget extends TableWidget
                         }
                     }),
             ])
+            ->stackedOnMobile()
             ->paginated(false)
             ->emptyStateHeading('No remembered devices');
     }

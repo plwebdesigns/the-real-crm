@@ -8,6 +8,7 @@ use App\Support\Audit\AuditLogger;
 use Filament\Forms\Components\TextInput;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Validation\ValidationException;
+use Livewire\Livewire;
 
 final class MfaStepUp
 {
@@ -62,9 +63,7 @@ final class MfaStepUp
         $guard = app(MfaAttemptGuard::class);
 
         if ($user->hasEnabledMfa() && ($guard->isLocked($user) || $guard->tooManyPerMinute($user))) {
-            throw ValidationException::withMessages([
-                'mfa_code' => 'Too many attempts. Try again later.',
-            ]);
+            $this->failStepUp('mfa_code', 'Too many attempts. Try again later.');
         }
 
         if ($user->hasEnabledMfa()) {
@@ -75,9 +74,7 @@ final class MfaStepUp
                     'reason' => 'token_step_up',
                 ]);
 
-                throw ValidationException::withMessages([
-                    'mfa_code' => 'That authentication code is invalid.',
-                ]);
+                $this->failStepUp('mfa_code', 'That authentication code is invalid.');
             }
 
             $this->confirmation->confirm();
@@ -85,10 +82,10 @@ final class MfaStepUp
             return;
         }
 
-        if ($guard->tooManyPasswordAttempts($user)) {
-            throw ValidationException::withMessages([
-                'current_password' => 'Too many attempts. Try again in a minute.',
-            ]);
+        $passwordMessage = $guard->passwordAttemptMessage($user);
+
+        if ($passwordMessage !== null) {
+            $this->failStepUp('current_password', $passwordMessage);
         }
 
         $password = is_string($data['current_password'] ?? null) ? $data['current_password'] : '';
@@ -96,12 +93,39 @@ final class MfaStepUp
         if (! Hash::check($password, $user->password)) {
             $guard->recordPasswordFailure($user);
 
-            throw ValidationException::withMessages([
-                'current_password' => 'The password is incorrect.',
-            ]);
+            $this->failStepUp('current_password', 'The password is incorrect.');
         }
 
         $guard->clearPasswordAttempts($user);
         $this->confirmation->confirm();
+    }
+
+    /**
+     * The action form stores fields at mountedActions.{n}.data.{field}.
+     * A bare field name never reaches the input the person is looking at.
+     */
+    private function failStepUp(string $field, string $message): never
+    {
+        throw ValidationException::withMessages([
+            $this->stepUpErrorKey($field) => $message,
+        ]);
+    }
+
+    private function stepUpErrorKey(string $field): string
+    {
+        $component = Livewire::current();
+
+        if (
+            is_object($component)
+            && property_exists($component, 'mountedActions')
+            && is_array($component->mountedActions)
+            && $component->mountedActions !== []
+        ) {
+            $index = array_key_last($component->mountedActions);
+
+            return 'mountedActions.'.$index.'.data.'.$field;
+        }
+
+        return $field;
     }
 }
