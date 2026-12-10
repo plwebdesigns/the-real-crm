@@ -106,6 +106,7 @@ class MfaHardeningTest extends TestCase
             ->test(RememberedDevicesWidget::class)
             ->assertSee('Chrome on macOS')
             ->assertSee('Remove')
+            ->assertSee('fi-ta-table-stacked-on-mobile')
             ->assertDontSee('Mozilla/5.0');
     }
 

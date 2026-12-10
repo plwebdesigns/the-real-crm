@@ -85,9 +85,11 @@ final class MfaStepUp
             return;
         }
 
-        if ($guard->tooManyPasswordAttempts($user)) {
+        $passwordMessage = $guard->passwordAttemptMessage($user);
+
+        if ($passwordMessage !== null) {
             throw ValidationException::withMessages([
-                'current_password' => 'Too many attempts. Try again in a minute.',
+                'current_password' => $passwordMessage,
             ]);
         }
 

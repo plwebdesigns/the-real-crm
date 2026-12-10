@@ -15,6 +15,7 @@ use Filament\Auth\MultiFactor\Contracts\HasBeforeChallengeHook;
 use Filament\Auth\Pages\Login as BaseLogin;
 use Filament\Facades\Filament;
 use Filament\Forms\Components\Checkbox;
+use Filament\Schemas\Components\Text;
 use Filament\Schemas\Schema;
 use Illuminate\Auth\SessionGuard;
 use Illuminate\Contracts\Auth\Authenticatable;
@@ -90,7 +91,7 @@ class Login extends BaseLogin
                 (decrypt($this->userUndertakingMultiFactorAuthentication) === $user->getAuthIdentifier())
             ) {
                 if ($user instanceof User && app(MfaAttemptGuard::class)->isLocked($user)) {
-                    $this->throwLockedValidationException($user);
+                    return true;
                 }
 
                 if ($this->isMultiFactorChallengeRateLimited($user)) {
@@ -168,6 +169,9 @@ class Login extends BaseLogin
     public function multiFactorChallengeForm(Schema $schema): Schema
     {
         return $schema->components([
+            Text::make(fn (): string => $this->loginLockoutMessage() ?? '')
+                ->color('danger')
+                ->visible(fn (): bool => $this->loginLockoutMessage() !== null),
             ...$schema->getComponents(withHidden: true),
             Checkbox::make('rememberDevice')
                 ->label('Remember this device for '.config('security.remember_device_days').' days')
@@ -197,10 +201,18 @@ class Login extends BaseLogin
         ]);
     }
 
-    private function throwLockedValidationException(User $user): never
+    private function loginLockoutMessage(): ?string
     {
-        throw ValidationException::withMessages([
-            'data.email' => app(MfaAttemptGuard::class)->lockoutMessage($user),
-        ]);
+        if (blank($this->userUndertakingMultiFactorAuthentication)) {
+            return null;
+        }
+
+        $user = User::query()->find(decrypt($this->userUndertakingMultiFactorAuthentication));
+
+        if (! $user instanceof User || ! app(MfaAttemptGuard::class)->isLocked($user)) {
+            return null;
+        }
+
+        return app(MfaAttemptGuard::class)->lockoutMessage($user);
     }
 }
