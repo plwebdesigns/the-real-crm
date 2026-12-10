@@ -17,6 +17,8 @@ class EditUser extends EditRecord
     protected function getHeaderActions(): array
     {
         return [
+            UsersTable::resetMfaAction(),
+            UsersTable::unlockMfaAction(),
             UsersTable::deactivateAction(),
             UsersTable::reactivateAction(),
         ];

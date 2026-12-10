@@ -1,5 +1,6 @@
 <?php
 
+use App\Models\AuditLog;
 use App\Models\IdempotencyKey;
 use Illuminate\Support\Facades\Schedule;
 
@@ -20,7 +21,7 @@ Schedule::command('migrate:fresh --seed')
     ->when(fn (): bool => (bool) config('demo.nightly_reset'));
 
 Schedule::command('model:prune', [
-    '--model' => [IdempotencyKey::class],
+    '--model' => [IdempotencyKey::class, AuditLog::class],
 ])->daily();
 
 $heartbeat = Schedule::command('app:heartbeat')->everyMinute();

@@ -45,13 +45,13 @@ class LeadImportReport
                     $cells[] = $record[$header] ?? '';
                 }
 
-                $writer->insertOne([
+                $writer->insertOne(CsvFormula::row([
                     $row->row_number,
                     $row->outcome->value,
                     (string) $row->reason,
                     implode('; ', $row->warnings ?? []),
                     ...$cells,
-                ]);
+                ]));
             });
 
         return $writer->toString();

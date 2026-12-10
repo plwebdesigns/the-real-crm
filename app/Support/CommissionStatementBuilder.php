@@ -201,13 +201,13 @@ class CommissionStatementBuilder
                 return;
             }
 
-            fputcsv($handle, $headings);
+            fputcsv($handle, CsvFormula::row($headings));
 
             foreach ($rows as $row) {
-                fputcsv($handle, $row);
+                fputcsv($handle, CsvFormula::row($row));
             }
 
-            fputcsv($handle, [
+            fputcsv($handle, CsvFormula::row([
                 'Totals',
                 '',
                 '',
@@ -218,7 +218,7 @@ class CommissionStatementBuilder
                 $totals['gross'],
                 $totals['fee'],
                 $totals['net'],
-            ]);
+            ]));
 
             fclose($handle);
         }, $this->csvFilename($agent, $period), [
@@ -237,15 +237,15 @@ class CommissionStatementBuilder
             return '';
         }
 
-        fputcsv($handle, $this->csvHeadings());
+        fputcsv($handle, CsvFormula::row($this->csvHeadings()));
 
         foreach ($this->csvRows($lines) as $row) {
-            fputcsv($handle, $row);
+            fputcsv($handle, CsvFormula::row($row));
         }
 
         $totals = $this->totals($lines);
 
-        fputcsv($handle, [
+        fputcsv($handle, CsvFormula::row([
             'Totals',
             '',
             '',
@@ -256,7 +256,7 @@ class CommissionStatementBuilder
             $totals['gross'],
             $totals['fee'],
             $totals['net'],
-        ]);
+        ]));
 
         rewind($handle);
         $contents = stream_get_contents($handle) ?: '';

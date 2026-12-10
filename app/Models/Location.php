@@ -8,7 +8,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
-#[Fillable(['name', 'agents_see_own_leads_only', 'address'])]
+#[Fillable(['name', 'agents_see_own_leads_only', 'address', 'require_mfa_for_all'])]
 class Location extends Model
 {
     /** @use HasFactory<LocationFactory> */
@@ -19,6 +19,7 @@ class Location extends Model
      */
     protected $attributes = [
         'agents_see_own_leads_only' => false,
+        'require_mfa_for_all' => false,
     ];
 
     /**
@@ -28,6 +29,7 @@ class Location extends Model
     {
         return [
             'agents_see_own_leads_only' => 'boolean',
+            'require_mfa_for_all' => 'boolean',
         ];
     }
 

@@ -2,6 +2,8 @@
 
 namespace App\Support;
 
+use App\Enums\AuditChannel;
+use App\Enums\AuditEvent;
 use App\Enums\LeadActivityType;
 use App\Enums\SaleType;
 use App\Enums\TaskType;
@@ -12,6 +14,8 @@ use App\Models\Lead;
 use App\Models\LeadStatus;
 use App\Models\User;
 use App\Notifications\NewLeadAssigned;
+use App\Support\Audit\AuditContext;
+use App\Support\Audit\AuditLogger;
 use Illuminate\Support\Facades\DB;
 use RuntimeException;
 
@@ -21,66 +25,89 @@ class IntakeProcessor
 
     public function process(IntakeRequest $intakeRequest): void
     {
-        DB::transaction(function () use ($intakeRequest): void {
-            $request = IntakeRequest::query()
-                ->whereKey($intakeRequest->id)
-                ->lockForUpdate()
-                ->firstOrFail();
+        $audit = app(AuditContext::class);
 
-            if ($request->processed_at !== null) {
-                return;
-            }
+        try {
+            DB::transaction(function () use ($intakeRequest, $audit): void {
+                $request = IntakeRequest::query()
+                    ->whereKey($intakeRequest->id)
+                    ->lockForUpdate()
+                    ->firstOrFail();
 
-            $endpoint = $request->endpoint()->firstOrFail();
-            $payload = $request->payload;
+                if ($request->processed_at !== null) {
+                    return;
+                }
 
-            if (is_string($request->external_id) && $request->external_id !== '') {
-                $existing = Lead::query()
-                    ->withTrashed()
-                    ->where('intake_endpoint_id', $endpoint->id)
-                    ->where('external_id', $request->external_id)
-                    ->first();
+                $endpoint = $request->endpoint()->firstOrFail();
+                $payload = $request->payload;
+                $audit->channel = AuditChannel::Intake;
+                $audit->actorLocked = true;
+                $audit->actor = null;
+                $audit->actorLabel = 'Intake: '.$endpoint->name;
 
-                if ($existing instanceof Lead) {
-                    if ($existing->trashed()) {
-                        $this->recordRepeat($existing, $endpoint, $payload);
-                        $this->finish($request, $existing, duplicate: true);
+                if (is_string($request->external_id) && $request->external_id !== '') {
+                    $existing = Lead::query()
+                        ->withTrashed()
+                        ->where('intake_endpoint_id', $endpoint->id)
+                        ->where('external_id', $request->external_id)
+                        ->first();
+
+                    if ($existing instanceof Lead) {
+                        if ($existing->trashed()) {
+                            $this->recordRepeat($existing, $endpoint, $payload);
+                            $this->recordDuplicate($existing, $endpoint);
+                            $this->finish($request, $existing, duplicate: true);
+
+                            return;
+                        }
+
+                        $this->recordDuplicate($existing, $endpoint);
+                        $this->finish($request, $existing, duplicate: false);
 
                         return;
                     }
+                }
 
-                    $this->finish($request, $existing, duplicate: false);
+                $duplicate = $this->findDuplicate($endpoint, $payload);
+
+                if ($duplicate instanceof Lead) {
+                    $this->recordRepeat($duplicate, $endpoint, $payload);
+                    $this->recordDuplicate($duplicate, $endpoint);
+                    $this->finish($request, $duplicate, duplicate: true);
 
                     return;
                 }
-            }
 
-            $duplicate = $this->findDuplicate($endpoint, $payload);
+                $lead = $this->createLead($endpoint, $request, $payload);
+                $this->recordInquiry($lead, $endpoint, $payload);
+                $agent = $this->router->claim($endpoint);
 
-            if ($duplicate instanceof Lead) {
-                $this->recordRepeat($duplicate, $endpoint, $payload);
-                $this->finish($request, $duplicate, duplicate: true);
+                if ($agent instanceof User) {
+                    $lead->agents()->attach($agent->id);
+                    $lead->forceFill([
+                        'assigned_at' => $agent->last_assigned_at,
+                    ])->save();
+                    $this->createCallTask($lead, $agent, 'Call new lead');
+                    $agent->notify((new NewLeadAssigned($lead))->afterCommit());
+                } else {
+                    $this->notifyOfficeAdmins($endpoint, $lead);
+                }
 
-                return;
-            }
+                $this->finish($request, $lead, duplicate: false);
+            });
+        } finally {
+            $audit->channel = null;
+            $audit->actorLocked = false;
+            $audit->actor = null;
+            $audit->actorLabel = null;
+        }
+    }
 
-            $lead = $this->createLead($endpoint, $request, $payload);
-            $this->recordInquiry($lead, $endpoint, $payload);
-            $agent = $this->router->claim($endpoint);
-
-            if ($agent instanceof User) {
-                $lead->agents()->attach($agent->id);
-                $lead->forceFill([
-                    'assigned_at' => $agent->last_assigned_at,
-                ])->save();
-                $this->createCallTask($lead, $agent, 'Call new lead');
-                $agent->notify((new NewLeadAssigned($lead))->afterCommit());
-            } else {
-                $this->notifyOfficeAdmins($endpoint, $lead);
-            }
-
-            $this->finish($request, $lead, duplicate: false);
-        });
+    private function recordDuplicate(Lead $lead, IntakeEndpoint $endpoint): void
+    {
+        app(AuditLogger::class)->record(AuditEvent::DuplicateMatched, $lead, [], [
+            'endpoint' => $endpoint->name,
+        ]);
     }
 
     /**

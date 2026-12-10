@@ -8,6 +8,7 @@ use App\Mail\CommissionStatementMail;
 use App\Models\Sale;
 use App\Models\SaleUser;
 use App\Models\User;
+use App\Support\Audit\AuditLogger;
 use App\Support\CommissionStatementBuilder;
 use Filament\Actions\Action;
 use Filament\Notifications\Notification;
@@ -182,6 +183,18 @@ class CommissionStatementTable extends TableWidget
         $period = $this->selectedPeriod();
         $lines = $builder->lines($viewer, $agent, $period, $this->selectedLocationId());
 
+        app(AuditLogger::class)->export(
+            'commission_statement',
+            $lines->count(),
+            [
+                'period' => $period->value,
+                'agent_id' => $agent->id,
+                'location_id' => $this->selectedLocationId(),
+            ],
+            $agent,
+            $agent->location_id,
+        );
+
         return $builder->downloadCsv($agent, $period, $lines);
     }
 
@@ -196,6 +209,18 @@ class CommissionStatementTable extends TableWidget
         $period = $this->selectedPeriod();
         $lines = $builder->lines($viewer, $agent, $period, $this->selectedLocationId());
         $totals = $builder->totals($lines);
+
+        app(AuditLogger::class)->export(
+            'commission_statement_email',
+            $lines->count(),
+            [
+                'period' => $period->value,
+                'agent_id' => $agent->id,
+                'location_id' => $this->selectedLocationId(),
+            ],
+            $agent,
+            $agent->location_id,
+        );
 
         Mail::to($agent)->queue(new CommissionStatementMail(
             agent: $agent,

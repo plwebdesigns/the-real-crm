@@ -4,12 +4,26 @@ namespace App\Providers;
 
 use App\Http\Responses\EmailVerificationResponse;
 use App\Http\Responses\LoginResponse;
+use App\Listeners\AuditAuthEvents;
+use App\Models\ActionPlan;
+use App\Models\ActionPlanStep;
 use App\Models\IntakeEndpoint;
 use App\Models\Lead;
 use App\Models\LeadDocument;
+use App\Models\LeadUser;
+use App\Models\Location;
+use App\Models\MilestoneTemplate;
+use App\Models\MilestoneTemplateStep;
 use App\Models\PersonalAccessToken;
+use App\Models\Sale;
+use App\Models\SaleUser;
+use App\Models\SavedList;
 use App\Models\SystemHeartbeat;
+use App\Models\User;
+use App\Observers\AuditObserver;
 use App\Support\ActionPlanEnroller;
+use App\Support\Audit\AuditContext;
+use App\Support\Audit\DemoPrivacy;
 use App\Support\Ops\DestructiveCommandGuard;
 use App\Support\Ops\FailedJobAlerter;
 use App\Support\Ops\HeartbeatRecorder;
@@ -39,6 +53,7 @@ class AppServiceProvider extends ServiceProvider
      */
     public function register(): void
     {
+        $this->app->scoped(AuditContext::class);
         $this->app->scoped(SaleDocumentChecklist::class);
         $this->app->scoped(PendingActionPlanEnrollments::class);
         $this->app->bind(EmailVerificationResponseContract::class, EmailVerificationResponse::class);
@@ -90,6 +105,13 @@ class AppServiceProvider extends ServiceProvider
 
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
 
+        Event::subscribe(AuditAuthEvents::class);
+
+        // Logs a warning and does nothing else when production has MFA_DEMO_MODE set.
+        DemoPrivacy::enabled();
+
+        $this->registerAuditObservers();
+
         config([
             // Lead and sale documents are the only Livewire uploads, and they share one allowlist.
             'livewire.temporary_file_upload.rules' => LeadDocument::temporaryUploadRules(),
@@ -126,5 +148,26 @@ class AppServiceProvider extends ServiceProvider
 
             return Limit::perMinute(max(1, (int) config('api.v1_per_minute')))->by($key);
         });
+    }
+
+    private function registerAuditObservers(): void
+    {
+        foreach ([
+            Lead::class,
+            Sale::class,
+            SaleUser::class,
+            LeadUser::class,
+            User::class,
+            Location::class,
+            ActionPlan::class,
+            ActionPlanStep::class,
+            MilestoneTemplate::class,
+            MilestoneTemplateStep::class,
+            SavedList::class,
+            IntakeEndpoint::class,
+            PersonalAccessToken::class,
+        ] as $model) {
+            $model::observe(AuditObserver::class);
+        }
     }
 }

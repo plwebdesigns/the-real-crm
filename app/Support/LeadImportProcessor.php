@@ -2,6 +2,7 @@
 
 namespace App\Support;
 
+use App\Enums\AuditEvent;
 use App\Enums\LeadImportAssignmentMode;
 use App\Enums\LeadImportDuplicateMode;
 use App\Enums\LeadImportRowOutcome;
@@ -15,6 +16,7 @@ use App\Models\LeadStatus;
 use App\Models\User;
 use App\Notifications\LeadImportFinished;
 use App\Notifications\NewLeadAssigned;
+use App\Support\Audit\AuditLogger;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Collection;
 use Illuminate\Support\Facades\Auth;
@@ -72,6 +74,17 @@ class LeadImportProcessor
 
         $import->refresh();
         $user = $import->user;
+
+        app(AuditLogger::class)->record(
+            AuditEvent::ImportCompleted,
+            $import,
+            metadata: [
+                'filename' => $import->original_filename,
+                'status' => $import->status instanceof LeadImportStatus ? $import->status->value : null,
+            ],
+            actor: $user,
+            locationId: $import->location_id,
+        );
 
         if ($user instanceof User) {
             $user->notify(new LeadImportFinished($import));
