@@ -70,6 +70,7 @@ class PersonalAccessTokensWidget extends TableWidget
                         }
                     }),
             ])
+            ->stackedOnMobile()
             ->paginated(false);
     }
 

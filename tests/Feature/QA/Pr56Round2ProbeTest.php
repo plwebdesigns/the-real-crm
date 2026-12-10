@@ -2,13 +2,16 @@
 
 namespace Tests\Feature\QA;
 
+use App\Enums\AuditEvent;
 use App\Filament\Auth\Login;
 use App\Filament\Resources\Users\Pages\ListUsers;
 use App\Filament\Widgets\PersonalAccessTokensWidget;
+use App\Models\AuditLog;
 use App\Models\Location;
 use App\Models\PersonalAccessToken;
 use App\Models\User;
 use App\Support\Audit\DemoPrivacy;
+use App\Support\CsvFormula;
 use App\Support\Mfa\MfaAttemptGuard;
 use App\Support\Mfa\MfaConfirmation;
 use App\Support\Mfa\MfaReset;
@@ -19,6 +22,7 @@ use Illuminate\Process\ProcessResult;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Process;
+use Illuminate\Support\Facades\RateLimiter;
 use Livewire\Features\SupportTesting\Testable;
 use Livewire\Livewire;
 use Tests\Feature\Concerns\InteractsWithAppMfa;
@@ -48,6 +52,97 @@ class Pr56Round2ProbeTest extends TestCase
             $g->recordPasswordFailure($u);
         }
         $this->assertFalse($g->tooManyPerMinute($u), 'password failures consumed the MFA-code minute budget');
+    }
+
+    private function lock(User $u): void
+    {
+        $g = app(MfaAttemptGuard::class);
+        for ($i = 0; $i < 25 && ! $g->isLocked($u); $i++) {
+            RateLimiter::clear('filament-multi-factor-challenge:'.$u->getKey());
+            $g->recordFailure($u);
+        }
+    }
+
+    public function test_s1_unlock_is_authorised_like_reset(): void
+    {
+        $a = Location::factory()->create();
+        $b = Location::factory()->create();
+        $agentA = User::factory()->for($a)->create();
+        $agentB = User::factory()->for($b)->create();
+        $mgrA = User::factory()->officeManager()->for($a)->create();
+        $mgrA2 = User::factory()->officeManager()->for($a)->create();
+        $broker = User::factory()->broker()->create();
+        $other = User::factory()->for($a)->create();
+        foreach ([$agentA, $agentB, $mgrA2, $broker] as $u) {
+            $this->enableAppMfa($u);
+        }
+        $this->lock($agentA);
+        $this->assertTrue(app(MfaAttemptGuard::class)->isLocked($agentA));
+        Livewire::actingAs($mgrA)->test(ListUsers::class)
+            ->assertActionVisible(TestAction::make('unlockMfa')->table($agentA))
+            ->callAction(TestAction::make('unlockMfa')->table($agentA));
+        $this->assertFalse(app(MfaAttemptGuard::class)->isLocked($agentA));
+        $this->assertNotNull($agentA->fresh()->getAppAuthenticationSecret());
+        $row = AuditLog::query()->where('event', AuditEvent::MfaUnlocked->value)->first();
+        $this->assertNotNull($row);
+        $this->assertSame($mgrA->id, $row->actor_user_id);
+        $this->lock($agentB);
+        $c = Livewire::actingAs($mgrA)->test(ListUsers::class);
+        try {
+            $c->callAction(TestAction::make('unlockMfa')->table($agentB));
+        } catch (\Throwable) {
+        }
+        $this->assertTrue(app(MfaAttemptGuard::class)->isLocked($agentB), 'manager unlocked another office');
+        $this->lock($mgrA2);
+        $this->lock($broker);
+        $c = Livewire::actingAs($mgrA)->test(ListUsers::class);
+        foreach ([$mgrA2, $broker] as $t) {
+            try {
+                $c->callAction(TestAction::make('unlockMfa')->table($t));
+            } catch (\Throwable) {
+            }
+            $this->assertTrue(app(MfaAttemptGuard::class)->isLocked($t), 'manager unlocked '.$t->role->value);
+        }
+        $this->enableAppMfa($other);
+        $this->lock($other);
+        $c = Livewire::actingAs($agentA)->test(ListUsers::class);
+        try {
+            $c->callAction(TestAction::make('unlockMfa')->table($other));
+        } catch (\Throwable) {
+        }
+        $this->assertTrue(app(MfaAttemptGuard::class)->isLocked($other), 'agent unlocked a colleague');
+        $this->lock($mgrA2);
+        $this->assertFalse($mgrA2->can('resetMfa', $mgrA2));
+    }
+
+    public function test_s3_numeric_exemption_cannot_carry_a_payload(): void
+    {
+        $payloads = ['=1', '+1+1', '-1+cmd|\' /C calc\'!A0', '@SUM(1)', '-1+1', '=1+1', "-1\n=1", '1;=1', '-1e5+1', ' =1', "\t=1", "\r=1",
+            '-0x1A', '+1,=1', '-1 =1', "1\t=1", '-1.5.5', '--1', '+-1', '-1e', '=-1', '-INF', '-NAN', '١٢٣', '-１', "-1\0", '-1 ', ' -1', "\n-1"];
+        foreach ($payloads as $p) {
+            $out = CsvFormula::cell($p);
+            $ok = ! is_numeric($p) ? ($out === "'".$p || ! in_array($p[0], ['=', '+', '-', '@', "\t", "\r"], true))
+                : (bool) preg_match('/^[ \t\n\r\v\f]*[+-]?(\d+\.?\d*|\.\d+)([eE][+-]?\d+)?[ \t\n\r\v\f]*$/', $out);
+            $this->assertTrue($ok, 'unsafe cell for '.json_encode($p).' => '.json_encode($out));
+        }
+        foreach (['-125.00', '-0.5', '+3', '1e3', '0'] as $n) {
+            $this->assertSame($n, CsvFormula::cell($n));
+        }
+        $this->assertSame('-125.5', CsvFormula::cell(-125.5));
+    }
+
+    public function test_s4_step_up_password_throttle(): void
+    {
+        $u = User::factory()->create();
+        $v = User::factory()->create();
+        for ($i = 0; $i < 7; $i++) {
+            Livewire::actingAs($u)->test(PersonalAccessTokensWidget::class)
+                ->callAction(TestAction::make('createToken')->table(), ['name' => 't'.$i, 'current_password' => $i < 5 ? 'bad' : 'password']);
+        }
+        $this->assertSame(0, $u->tokens()->count(), 'throttled password step-up still minted a token');
+        Livewire::actingAs($v)->test(PersonalAccessTokensWidget::class)
+            ->callAction(TestAction::make('createToken')->table(), ['name' => 'ok', 'current_password' => 'password']);
+        $this->assertSame(1, $v->tokens()->count(), 'another user was throttled');
     }
 
     public function test_padded_production_spelling_ignores_demo_mode_and_logs_a_warning(): void
@@ -344,14 +439,86 @@ PHP);
         $this->assertTrue($guard->passwordIsLocked($bystander));
     }
 
+    public function test_a_wrong_step_up_password_is_rendered_on_the_token_form(): void
+    {
+        $user = User::factory()->create();
+
+        $this->attemptToken($user, 'not-the-password')
+            ->assertMountedActionModalSee('The password is incorrect.');
+
+        $this->assertSame(0, PersonalAccessToken::query()->count());
+    }
+
+    public function test_a_wrong_step_up_code_is_rendered_on_the_token_form(): void
+    {
+        $user = User::factory()->create();
+        $this->enableAppMfa($user);
+
+        Livewire::actingAs($user)
+            ->test(PersonalAccessTokensWidget::class)
+            ->callAction(TestAction::make('createToken')->table(), [
+                'name' => 'Phone',
+                'full_access' => true,
+                'mfa_code' => '000000',
+            ])
+            ->assertMountedActionModalSee('That authentication code is invalid.');
+
+        $this->assertSame(0, PersonalAccessToken::query()->count());
+    }
+
+    public function test_password_step_up_lock_writes_an_audit_row(): void
+    {
+        $this->travelTo(Carbon::parse('2026-06-15 12:00:00', 'America/New_York'));
+
+        $user = User::factory()->create();
+        $guard = app(MfaAttemptGuard::class);
+
+        for ($attempt = 0; $attempt < 9; $attempt++) {
+            $guard->recordPasswordFailure($user);
+        }
+
+        $this->assertSame(0, AuditLog::query()->where('event', AuditEvent::MfaLocked)->count());
+
+        $guard->recordPasswordFailure($user);
+
+        $hour = AuditLog::query()->where('event', AuditEvent::MfaLocked)->first();
+
+        $this->assertNotNull($hour);
+        $this->assertSame($user->id, $hour->subject_id);
+        $this->assertSame('hour', $hour->metadata['window'] ?? null);
+        $this->assertSame('password_step_up', $hour->metadata['source'] ?? null);
+        $this->assertSame(3600, $hour->metadata['cooldown_seconds'] ?? null);
+
+        $this->travel(61)->minutes();
+
+        for ($attempt = 0; $attempt < 10; $attempt++) {
+            $guard->recordPasswordFailure($user);
+        }
+
+        $day = AuditLog::query()->where('event', AuditEvent::MfaLocked)->latest('id')->first();
+
+        $this->assertNotNull($day);
+        $this->assertSame('day', $day->metadata['window'] ?? null);
+        $this->assertSame('password_step_up', $day->metadata['source'] ?? null);
+        $this->assertSame(86400, $day->metadata['cooldown_seconds'] ?? null);
+        $this->assertSame(2, AuditLog::query()->where('event', AuditEvent::MfaLocked)->count());
+    }
+
+    public function test_api_tokens_table_stacks_on_a_narrow_screen(): void
+    {
+        $user = User::factory()->create();
+        $user->createToken('Phone');
+
+        Livewire::actingAs($user)
+            ->test(PersonalAccessTokensWidget::class)
+            ->assertSee('fi-ta-table-stacked-on-mobile')
+            ->assertSee('Phone')
+            ->assertSee('Revoke');
+    }
+
     private function assertPasswordError(Testable $component, string $message): void
     {
-        $errors = collect($component->errors()->all());
-
-        $this->assertTrue(
-            $errors->contains($message),
-            'Password confirmation did not show ['.$message.']. Saw: '.$errors->implode(' | '),
-        );
+        $component->assertMountedActionModalSee($message);
     }
 
     private function attemptToken(User $user, string $password): Testable

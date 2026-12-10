@@ -115,13 +115,13 @@ final class MfaAttemptGuard
         $this->rememberPasswordLimiterKey($user, $dayKey);
 
         if (RateLimiter::attempts($dayKey) >= 20) {
-            $this->lockPassword($user, 86400);
+            $this->lockPassword($user, 86400, 'day');
 
             return;
         }
 
         if (RateLimiter::attempts($hourKey) >= 10) {
-            $this->lockPassword($user, 3600);
+            $this->lockPassword($user, 3600, 'hour');
         }
     }
 
@@ -262,7 +262,7 @@ final class MfaAttemptGuard
         return Carbon::parse($value['expires_at']);
     }
 
-    private function lockPassword(User $user, int $seconds): void
+    private function lockPassword(User $user, int $seconds, string $window): void
     {
         if ($this->passwordIsLocked($user)) {
             return;
@@ -271,6 +271,12 @@ final class MfaAttemptGuard
         Cache::put($this->passwordLockKey($user), [
             'expires_at' => now()->addSeconds($seconds)->toIso8601String(),
         ], $seconds);
+
+        $this->logger->record(AuditEvent::MfaLocked, $user, [], [
+            'window' => $window,
+            'cooldown_seconds' => $seconds,
+            'source' => 'password_step_up',
+        ]);
     }
 
     private function rememberPasswordLimiterKey(User $user, string $key): void
