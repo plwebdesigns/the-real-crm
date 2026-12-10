@@ -23,14 +23,25 @@ use App\Observers\AuditObserver;
 use App\Support\ActionPlanEnroller;
 use App\Support\Audit\AuditContext;
 use App\Support\Audit\DemoPrivacy;
+use App\Models\SystemHeartbeat;
+use App\Support\ActionPlanEnroller;
+use App\Support\Ops\DestructiveCommandGuard;
+use App\Support\Ops\FailedJobAlerter;
+use App\Support\Ops\HeartbeatRecorder;
 use App\Support\PendingActionPlanEnrollments;
 use App\Support\SaleDocumentChecklist;
 use Filament\Auth\Http\Responses\Contracts\EmailVerificationResponse as EmailVerificationResponseContract;
 use Filament\Auth\Http\Responses\Contracts\LoginResponse as LoginResponseContract;
 use Filament\Resources\Events\RecordCreated;
 use Illuminate\Cache\RateLimiting\Limit;
+use Illuminate\Console\Events\ScheduledTaskFailed;
+use Illuminate\Console\Events\ScheduledTaskFinished;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Http\Request;
+use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Queue\Events\JobFailed;
+use Illuminate\Queue\Events\JobProcessed;
+use Illuminate\Queue\Events\Looping;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\ServiceProvider;
@@ -55,6 +66,44 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        DestructiveCommandGuard::apply();
+
+        Event::listen(ScheduledTaskFinished::class, function (ScheduledTaskFinished $event): void {
+            app(HeartbeatRecorder::class)->recordScheduledTask($event->task->command, SystemHeartbeat::StatusOk);
+        });
+
+        Event::listen(ScheduledTaskFailed::class, function (ScheduledTaskFailed $event): void {
+            app(HeartbeatRecorder::class)->recordScheduledTask($event->task->command, SystemHeartbeat::StatusFailed);
+        });
+
+        Event::listen(Looping::class, function (): void {
+            app(HeartbeatRecorder::class)->record(SystemHeartbeat::QueueWorker);
+        });
+
+        Event::listen(JobProcessed::class, function (JobProcessed $event): void {
+            $name = $event->job->resolveName();
+
+            app(HeartbeatRecorder::class)->record(SystemHeartbeat::QueueJob, meta: [
+                'job' => class_basename(is_string($name) && $name !== '' ? $name : 'job'),
+            ]);
+        });
+
+        Event::listen(MessageSent::class, function (MessageSent $event): void {
+            $mailer = $event->data['mailer'] ?? null;
+
+            app(HeartbeatRecorder::class)->record(SystemHeartbeat::MailSent, meta: [
+                'mailer' => is_string($mailer) ? $mailer : null,
+            ]);
+        });
+
+        Event::listen(JobFailed::class, function (JobFailed $event): void {
+            try {
+                app(FailedJobAlerter::class)->alert($event);
+            } catch (\Throwable $exception) {
+                report($exception);
+            }
+        });
+
         Sanctum::usePersonalAccessTokenModel(PersonalAccessToken::class);
 
         Event::subscribe(AuditAuthEvents::class);

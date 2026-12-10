@@ -65,6 +65,10 @@ jobs:
 
       - name: Migrate against MySQL
         env:
+          # migrate:rollback is prohibited when DEMO_NIGHTLY_RESET is false or
+          # APP_ENV is production. This step only rolls back the test database.
+          APP_ENV: testing
+          DEMO_NIGHTLY_RESET: "true"
           DB_CONNECTION: mysql
           DB_HOST: 127.0.0.1
           DB_PORT: 3306
